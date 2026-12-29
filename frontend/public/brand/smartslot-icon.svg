@@ -1,0 +1,30 @@
+<svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SmartSlot Logo">
+  <!-- Royal Indigo Location Pin Outer Body -->
+  <path
+    d="M32 4C18.745 4 8 14.745 8 28C8 43.2 26.8 57.6 30.6 60.4C31.43 61.01 32.57 61.01 33.4 60.4C37.2 57.6 56 43.2 56 28C56 14.745 45.255 4 32 4Z"
+    fill="#312E81"
+  />
+  <!-- White Circular Interior Cutout (with subtle ring offset for live dot) -->
+  <circle cx="32" cy="27" r="15.5" fill="#FFFFFF"/>
+
+  <!-- Stacked Booking-Slot Ribbons Forming Flowing "S" -->
+  <!-- Top Ribbon (Electric Violet-Blue) -->
+  <path
+    d="M28 17.5H39.2C40.1 17.5 40.6 18.6 39.9 19.2L37.8 21.1C37.2 21.6 36.4 21.9 35.6 21.9H26.4C24.7 21.9 23.8 19.9 25 18.7C25.8 17.9 26.9 17.5 28 17.5Z"
+    fill="#4F46E5"
+  />
+  <!-- Middle Flowing S Ribbon (Teal-Mint) -->
+  <path
+    d="M23.5 20.6C21.2 22.8 21.2 26.7 23.7 28.7C25.4 30 27.6 30.2 29.8 30.3H34.2C36 30.4 37.3 31.2 37.7 32.6C38.1 33.8 37.8 35.2 37 36.3C39.9 34.4 41.3 30.9 40.1 27.8C39.1 25.3 36.8 24 34 23.9H29.4C27.8 23.9 26.7 23.1 26.3 21.8C26 20.9 26.1 20 26.6 19.3C25.4 19.4 24.3 19.9 23.5 20.6Z"
+    fill="#14B8A6"
+  />
+  <!-- Bottom Ribbon (Electric Violet-Blue) -->
+  <path
+    d="M36 36.5H24.8C23.9 36.5 23.4 35.4 24.1 34.8L26.2 32.9C26.8 32.4 27.6 32.1 28.4 32.1H37.6C39.3 32.1 40.2 34.1 39 35.3C38.2 36.1 37.1 36.5 36 36.5Z"
+    fill="#4F46E5"
+  />
+
+  <!-- Coral-Amber Live Confirmation Dot (with crisp white halo) -->
+  <circle cx="49" cy="13" r="7.5" fill="#FFFFFF"/>
+  <circle cx="49" cy="13" r="5" fill="#F97316"/>
+</svg>
