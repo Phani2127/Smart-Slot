@@ -138,12 +138,14 @@ export default function ChatWidget() {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [expandedSources, setExpandedSources] = useState({});
+  const [historyLoading, setHistoryLoading] = useState(false);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
   const streamAbortRef = useRef(null);
   const typingQueueRef = useRef([]);
   const typingTimerRef = useRef(null);
   const streamDoneRef = useRef(false);
+  const historyLoadedForRef = useRef(null);
 
   const stopTyping = () => {
     if (typingTimerRef.current) {
@@ -154,6 +156,7 @@ export default function ChatWidget() {
     streamDoneRef.current = false;
   };
 
+  // Reset UI when user account or role changes
   useEffect(() => {
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
@@ -161,7 +164,40 @@ export default function ChatWidget() {
     setSending(false);
     setMessages([buildWelcomeMessage(activeRole)]);
     setExpandedSources({});
-  }, [activeRole]);
+    historyLoadedForRef.current = null;
+  }, [activeRole, user?.id]);
+
+  // Restore saved conversation from PostgreSQL ChatMemory the first time the widget opens
+  useEffect(() => {
+    if (!open || !isAuthenticated || !user?.id || isStaffPortal) return;
+    if (historyLoadedForRef.current === user.id) return;
+    historyLoadedForRef.current = user.id;
+
+    let cancelled = false;
+    setHistoryLoading(true);
+    chatApi
+      .getHistory('default')
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows) || rows.length === 0) return;
+        const restored = rows.map((m, idx) => ({
+          id: `hist-${idx}-${Date.now()}`,
+          role: m.role === 'user' ? 'user' : 'assistant',
+          text: m.text || '',
+          sources: [],
+        }));
+        setMessages([buildWelcomeMessage(activeRole), ...restored]);
+      })
+      .catch(() => {
+        // Keep welcome message if history cannot be fetched
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, isAuthenticated, isStaffPortal, user?.id, activeRole]);
 
   useEffect(() => () => {
     streamAbortRef.current?.abort();
@@ -298,13 +334,18 @@ export default function ChatWidget() {
     sendQuestion(input);
   };
 
-  const handleClear = () => {
+  const handleClear = async () => {
     streamAbortRef.current?.abort();
     streamAbortRef.current = null;
     stopTyping();
     setSending(false);
     setMessages([buildWelcomeMessage(activeRole)]);
     setExpandedSources({});
+    try {
+      await chatApi.clearHistory('default');
+    } catch {
+      // Ignore clear errors so UI still resets cleanly
+    }
   };
 
   useEffect(() => {
@@ -357,7 +398,9 @@ export default function ChatWidget() {
               </div>
               <div>
                 <p className="text-sm font-bold leading-tight">SmartSlot Assistant</p>
-                <p className="text-[11px] text-indigo-200">Ask anything about SmartSlot</p>
+                <p className="text-[11px] text-indigo-200">
+                  {historyLoading ? 'Loading conversation...' : 'Remembers this conversation'}
+                </p>
               </div>
             </div>
             <div className="flex items-center gap-1">

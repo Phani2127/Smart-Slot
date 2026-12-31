@@ -48,9 +48,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -379,21 +382,68 @@ public class ReceiptService {
                                                        UUID shopId,
                                                        PaymentStatus status,
                                                        String q,
+                                                       String range,
+                                                       LocalDate from,
+                                                       LocalDate to,
                                                        Pageable pageable) {
         Shop shop = shopService.requireOwnedShop(ownerPrincipal, shopId);
+        Instant[] bounds = resolveDateBounds(shop, range, from, to);
+        Instant start = bounds[0];
+        Instant end = bounds[1];
+
         String trimmed = q != null ? q.trim().toLowerCase() : "";
         Page<Receipt> page = trimmed.isEmpty()
-                ? receiptRepository.findByShopAndOptionalStatus(shop.getId(), status, pageable)
-                : receiptRepository.searchByShop(shop.getId(), status, "%" + trimmed + "%", pageable);
+                ? receiptRepository.findByShopAndOptionalStatus(shop.getId(), status, start, end, pageable)
+                : receiptRepository.searchByShop(shop.getId(), status, start, end, "%" + trimmed + "%", pageable);
 
         PageResponse<ReceiptResponse> pageRes = PageResponse.from(page.map(this::toResponse));
         return new OwnerReceiptsPageResponse(
                 pageRes,
-                scale(receiptRepository.sumTotalBilledByShop(shop.getId())),
-                scale(receiptRepository.sumCollectedByShop(shop.getId())),
-                scale(receiptRepository.sumPendingBalanceByShop(shop.getId())),
-                receiptRepository.countPendingBillsByShop(shop.getId())
+                scale(receiptRepository.sumTotalBilledByShop(shop.getId(), start, end)),
+                scale(receiptRepository.sumCollectedByShop(shop.getId(), start, end)),
+                scale(receiptRepository.sumPendingBalanceByShop(shop.getId(), start, end)),
+                receiptRepository.countPendingBillsByShop(shop.getId(), start, end)
         );
+    }
+
+    private Instant[] resolveDateBounds(Shop shop, String range, LocalDate from, LocalDate to) {
+        ZoneId zone = ZoneId.of(shop.getTimezone() != null ? shop.getTimezone() : "Asia/Kolkata");
+        Instant minBound = Instant.EPOCH;
+        Instant maxBound = Instant.parse("2100-01-01T00:00:00Z");
+
+        // Explicit custom date range takes priority when either from or to is provided
+        if (from != null || to != null) {
+            if (from != null && to != null && from.isAfter(to)) {
+                throw new BadRequestException("'From' date cannot be after 'To' date.");
+            }
+            Instant start = from != null ? from.atStartOfDay(zone).toInstant() : minBound;
+            Instant end = to != null ? to.plusDays(1).atStartOfDay(zone).toInstant() : maxBound;
+            return new Instant[]{start, end};
+        }
+
+        String normalized = range == null ? "" : range.trim().toUpperCase();
+        LocalDate today = clock.instant().atZone(zone).toLocalDate();
+        return switch (normalized) {
+            case "TODAY" -> new Instant[]{
+                    today.atStartOfDay(zone).toInstant(),
+                    today.plusDays(1).atStartOfDay(zone).toInstant()
+            };
+            case "WEEK" -> {
+                LocalDate weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                yield new Instant[]{
+                        weekStart.atStartOfDay(zone).toInstant(),
+                        today.plusDays(1).atStartOfDay(zone).toInstant()
+                };
+            }
+            case "MONTH" -> {
+                LocalDate monthStart = today.withDayOfMonth(1);
+                yield new Instant[]{
+                        monthStart.atStartOfDay(zone).toInstant(),
+                        today.plusDays(1).atStartOfDay(zone).toInstant()
+                };
+            }
+            default -> new Instant[]{minBound, maxBound};
+        };
     }
 
     @Transactional(readOnly = true)

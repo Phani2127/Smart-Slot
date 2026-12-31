@@ -30,10 +30,6 @@ import java.util.UUID;
 public class LocalStorageService implements StorageService {
 
     private static final Logger log = LoggerFactory.getLogger(LocalStorageService.class);
-    private static final long MAX_IMAGE_BYTES = 5 * 1024 * 1024L;
-    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
-            "image/jpeg", "image/png", "image/webp"
-    );
 
     private final Path rootLocation;
 
@@ -48,24 +44,10 @@ public class LocalStorageService implements StorageService {
 
     @Override
     public StoredFile storeImage(MultipartFile file, String folder) {
-        if (file == null || file.isEmpty()) {
-            throw new BadRequestException("Image file must not be empty");
-        }
-        if (file.getSize() > MAX_IMAGE_BYTES) {
-            throw new BadRequestException("Image file size must not exceed 5 MB");
-        }
-        String contentType = file.getContentType();
-        if (contentType == null || !ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase())) {
-            throw new BadRequestException("Only JPEG, PNG, and WebP images are supported");
-        }
+        ImageUploadValidator.ValidatedImage valid = ImageUploadValidator.validate(file);
 
         String safeFolder = folder.replaceAll("[^a-zA-Z0-9/_-]", "");
-        String ext = switch (contentType.toLowerCase()) {
-            case "image/png" -> ".png";
-            case "image/webp" -> ".webp";
-            default -> ".jpg";
-        };
-        String storageKey = safeFolder + "/" + UUID.randomUUID() + ext;
+        String storageKey = safeFolder + "/" + UUID.randomUUID() + valid.extension();
         Path target = resolveSafely(storageKey);
 
         try {

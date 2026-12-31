@@ -92,7 +92,7 @@ app:
     secret: ${JWT_SECRET}
     access-token-minutes: ${JWT_ACCESS_TOKEN_MINUTES:15}
     refresh-token-days: ${JWT_REFRESH_TOKEN_DAYS:7}
-    cookie-secure: ${JWT_COOKIE_SECURE:false}
+    cookie-secure: ${JWT_COOKIE_SECURE:true}
     cookie-same-site: ${JWT_COOKIE_SAME_SITE:Lax}
   password-reset:
     token-minutes: ${PASSWORD_RESET_TOKEN_MINUTES:30}
@@ -125,3 +125,4 @@ app:
   chatbot:
     enabled: ${CHATBOT_ENABLED:false}
     doc-path: ${CHATBOT_DOC_PATH:../USER_HELP_GUIDE.md}
+    memory-max-messages: ${CHATBOT_MEMORY_MAX_MESSAGES:16}

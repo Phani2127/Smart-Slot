@@ -46,6 +46,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         JwtService.class,
         AuthCookieService.class,
         JwtAuthenticationFilter.class,
+        RateLimitFilter.class,
+        OriginCsrfGuardFilter.class,
         RestAuthenticationEntryPoint.class,
         RestAccessDeniedHandler.class,
         GlobalExceptionHandler.class,

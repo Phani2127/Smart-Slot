@@ -1,6 +1,6 @@
 # SmartSlot — Real-Time Local Appointment Booking Platform
 
-Full-stack, modular-monolithic appointment booking platform built with **Spring Boot 3.4**, **Java 21**, **PostgreSQL 16 (PostGIS + pgvector)**, **Flyway (`V1`–`V17`)**, **Spring AI 1.1 (Gemini RAG & Insights)**, **MinIO / S3**, **React 18 + Vite + Tailwind CSS**, **Redux Toolkit**, and **Docker + Nginx**.
+Full-stack, modular-monolithic appointment booking platform built with **Spring Boot 3.4**, **Java 21**, **PostgreSQL 16 (PostGIS + pgvector)**, **Flyway (`V1`–`V18`)**, **Spring AI 1.1 (Gemini RAG & Insights)**, **MinIO / S3**, **React 18 + Vite + Tailwind CSS**, **Redux Toolkit**, and **Docker + Nginx**.
 
 ## Why I Built SmartSlot (The Problem)
 
@@ -176,7 +176,7 @@ docker compose --profile full up -d --build
 ---
 
 ## Database Migrations (`V1`–`V17`)
-`V1` extensions & users · `V2` categories & PostGIS shops · `V3` services & employees · `V4` availability tables · `V5` appointments & overlap exclusion constraint · `V6` reviews, complaints & notifications · `V7` default categories · `V8` shop pending notification · `V9` pgvector RAG store · `V10` favourite shops · `V11` appointment reminders · `V12` multi-service appointments · `V13` platform settings · `V14` refresh token session metadata · `V15` shop QR check-in · `V16` employee portal & OTP · `V17` digital receipts & payments.
+`V1` extensions & users · `V2` categories & PostGIS shops · `V3` services & employees · `V4` availability tables · `V5` appointments & overlap exclusion constraint · `V6` reviews, complaints & notifications · `V7` default categories · `V8` shop pending notification · `V9` pgvector RAG store · `V10` favourite shops · `V11` appointment reminders · `V12` multi-service appointments · `V13` platform settings · `V14` refresh token session metadata · `V15` shop QR check-in · `V16` employee portal & OTP · `V17` digital receipts & payments · `V18` persistent per-user chatbot memory.
 
 ---
 

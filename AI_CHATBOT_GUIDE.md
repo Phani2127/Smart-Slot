@@ -56,13 +56,14 @@ sequenceDiagram
 
 | Layer | File | Responsibility |
 |---|---|---|
-| **DB Migration** | `backend/src/main/resources/db/migration/V9__add_pgvector_rag_store.sql` | Enables `vector` extension, creates `vector_store` (768 dims) and HNSW cosine index |
-| **Config** | `backend/src/main/resources/application.yml` | Gemini chat/embedding model config, `pgvector` settings, `app.chatbot.*` flags |
-| **Bean Config** | `backend/src/main/java/com/smartslot/chatbot/config/ChatbotConfig.java` | Configures `ChatClient` bean with strict grounding system prompt |
+| **DB Migrations** | `backend/src/main/resources/db/migration/V9__add_pgvector_rag_store.sql`, `V18__create_chat_memory.sql` | Enables `vector` extension (`vector_store` 768 dims + HNSW) and creates `chat_memory_messages` for persistent per-user memory |
+| **Config** | `backend/src/main/resources/application.yml` | Gemini chat/embedding model config, `pgvector` settings, `app.chatbot.*` flags (`memory-max-messages`) |
+| **Bean Config** | `backend/src/main/java/com/smartslot/chatbot/config/ChatbotConfig.java` | Configures `ChatMemory` (`MessageWindowChatMemory`) and `ChatClient` bean with `MessageChatMemoryAdvisor` + grounding system prompt |
+| **Memory Repo** | `backend/src/main/java/com/smartslot/chatbot/service/PostgresChatMemoryRepository.java` | Implements Spring AI `ChatMemoryRepository` backed by PostgreSQL (`chat_memory_messages`) |
 | **Indexer** | `backend/src/main/java/com/smartslot/chatbot/service/KnowledgeBaseIndexerService.java` | Chunks `USER_HELP_GUIDE.md`, embeds with Gemini in batches of 20, saves to `vector_store` |
-| **RAG Service** | `backend/src/main/java/com/smartslot/chatbot/service/ChatbotService.java` | Similarity search, prompt construction, blocking (`ask`) & SSE streaming (`stream`) |
-| **Controller** | `backend/src/main/java/com/smartslot/chatbot/controller/ChatbotController.java` | `/api/chat`, `/api/chat/stream`, `/api/chat/status`, `/api/admin/chat/reindex` |
-| **DTOs** | `backend/src/main/java/com/smartslot/chatbot/dto/*.java` | `ChatRequest`, `ChatResponse`, `ChatSourceDto`, `ReindexResponse` |
+| **RAG Service** | `backend/src/main/java/com/smartslot/chatbot/service/ChatbotService.java` | Per-user scoped memory, follow-up query augmentation, similarity search, blocking (`ask`), SSE (`stream`), `getHistory`, `clearHistory` |
+| **Controller** | `backend/src/main/java/com/smartslot/chatbot/controller/ChatbotController.java` | `/api/chat`, `/api/chat/stream`, `GET`/`DELETE /api/chat/history`, `/api/chat/status`, `/api/admin/chat/reindex` |
+| **DTOs** | `backend/src/main/java/com/smartslot/chatbot/dto/*.java` | `ChatRequest`, `ChatResponse`, `ChatSourceDto`, `ChatHistoryMessageDto`, `ReindexResponse` |
 | **Security** | `backend/src/main/java/com/smartslot/security/SecurityConfig.java` | Permits `GET /api/chat/status`, requires login for `POST /api/chat*`, requires `ADMIN` for reindex |
 | **Frontend API** | `frontend/src/api/chatApi.js` | `fetch()` SSE stream parser (`sources`, `token`, `error`, `done`) |
 | **Frontend UI** | `frontend/src/components/common/ChatWidget.jsx` | Floating assistant button, role-based starters, smooth typing queue, markdown rendering, `/staff/*` hiding |
@@ -237,8 +238,10 @@ Combined with `"Use ONLY the following SmartSlot documentation context..."` and 
 ### `ChatbotController.java`
 | Method | Path | Access | Description |
 |---|---|---|---|
-| `POST` | `/api/chat` | Authenticated | Blocking RAG Q&A returning `{ answer, sources }` |
-| `POST` | `/api/chat/stream` | Authenticated | SSE stream (`text/event-stream`) emitting `sources`, `token`, `done`, `error` |
+| `POST` | `/api/chat` | Authenticated | Blocking RAG Q&A with persistent per-user chat memory returning `{ answer, sources }` |
+| `POST` | `/api/chat/stream` | Authenticated | SSE stream (`text/event-stream`) emitting `sources`, `token`, `done`, `error` with persistent chat memory |
+| `GET` | `/api/chat/history` | Authenticated | Returns the logged-in user's saved messages (`?conversationId=default`) |
+| `DELETE` | `/api/chat/history` | Authenticated | Clears the logged-in user's saved memory (`?conversationId=default`) |
 | `GET` | `/api/chat/status` | Public | Returns `{ enabled, indexedChunks, source }` |
 | `POST` | `/api/admin/chat/reindex` | `ADMIN` | Re-chunks `USER_HELP_GUIDE.md`, regenerates embeddings, replaces `vector_store` rows |
 
@@ -316,7 +319,86 @@ Key behaviors built into `ChatWidget.jsx`:
 
 ---
 
-## 11. Common Operations & Troubleshooting
+## 11. Persistent Per-User Chat Memory (`V18`)
+
+SmartSlot Assistant remembers follow-up questions across turns **and** across browser refreshes/restarts using **Spring AI 1.1.2 `ChatMemory` + `MessageChatMemoryAdvisor`** backed by PostgreSQL.
+
+### 1. Database Table (`V18__create_chat_memory.sql`)
+```sql
+CREATE TABLE IF NOT EXISTS chat_memory_messages (
+    id              BIGSERIAL       PRIMARY KEY,
+    conversation_id VARCHAR(128)    NOT NULL,
+    message_type    VARCHAR(16)     NOT NULL
+        CHECK (message_type IN ('USER', 'ASSISTANT', 'SYSTEM', 'TOOL')),
+    content         TEXT            NOT NULL,
+    created_at      TIMESTAMPTZ     NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_chat_memory_conv_id
+    ON chat_memory_messages (conversation_id, id);
+```
+- **`BIGSERIAL id`** guarantees exact insertion ordering even when a user question and assistant reply are saved within the same millisecond.
+- **`conversation_id`** is strictly namespaced per authenticated user (`u:<userId>:<convId>`) so one user can **never** read or clear another user's history.
+
+### 2. Custom Repository (`PostgresChatMemoryRepository.java`)
+Implements Spring AI's `ChatMemoryRepository`:
+- `findByConversationId(id)` — loads ordered `UserMessage` / `AssistantMessage` turns from Postgres.
+- `saveAll(id, messages)` — runs inside `@Transactional`, replaces the rows for that `conversation_id` with the trimmed window returned by `MessageWindowChatMemory`, and **skips `SYSTEM` messages** so grounding rules and RAG context chunks are never duplicated in the database.
+- `deleteByConversationId(id)` — removes all messages when the user clicks **Clear**.
+
+### 3. Wiring `MessageWindowChatMemory` & `MessageChatMemoryAdvisor` (`ChatbotConfig.java`)
+```java
+@Bean
+public ChatMemory smartSlotChatMemory(
+        PostgresChatMemoryRepository memoryRepository,
+        @Value("${app.chatbot.memory-max-messages:16}") int maxMessages) {
+    return MessageWindowChatMemory.builder()
+            .chatMemoryRepository(memoryRepository)
+            .maxMessages(Math.max(2, maxMessages))
+            .build();
+}
+
+@Bean
+public ChatClient smartSlotChatClient(ChatClient.Builder builder, ChatMemory smartSlotChatMemory) {
+    return builder
+            .defaultSystem(SYSTEM_PROMPT)
+            .defaultAdvisors(MessageChatMemoryAdvisor.builder(smartSlotChatMemory).build())
+            .build();
+}
+```
+- **`maxMessages: 16`** keeps the last **8 Q&A exchanges** (configurable via `CHATBOT_MEMORY_MAX_MESSAGES`). Old messages automatically roll out of the window so token cost stays bounded.
+- When `ChatbotService` passes `.advisors(a -> a.param(ChatMemory.CONVERSATION_ID, scopedConvId))`, Spring AI automatically loads history **before** calling Gemini and saves the new `USER` + `ASSISTANT` messages **after** the response (or stream) finishes.
+
+### 4. Critical Token-Saving Trick: RAG Context in `.system(...)`, Not `.user(...)`
+Earlier, RAG chunks were injected inside `.user(prompt)`. With `MessageChatMemoryAdvisor`, that would save thousands of tokens of old doc chunks into PostgreSQL on every single turn!
+
+Now `ChatbotService` splits them cleanly:
+- **`.system(ChatbotConfig.SYSTEM_PROMPT + "\n\nDocumentation Context:\n" + context)`** — per-turn retrieved docs + grounding rules (NOT persisted in `chat_memory_messages`).
+- **`.user(cleanQuestion)`** — only the user's actual short question (saved cleanly to Postgres!).
+
+### 5. Follow-Up Query Augmentation (`buildContextualSearchQuery`)
+If a user asks a short follow-up (`length < 55`), e.g.:
+- Turn 1: *"How do I book an appointment?"*
+- Turn 2: *"Can I cancel it later?"*
+
+`ChatbotService` appends the previous `USER` message to the pgvector similarity search query so vector retrieval finds the **cancellation** documentation accurately instead of searching only the vague pronoun *"it"*.
+
+### 6. Frontend Restore & Clear (`chatApi.js` + `ChatWidget.jsx`)
+- Opening the widget fetches **`GET /api/chat/history?conversationId=default`** once per user session and restores the conversation right below the role-specific welcome message.
+- Clicking the **Trash / Clear** button calls **`DELETE /api/chat/history?conversationId=default`** so PostgreSQL memory is wiped cleanly and future questions start fresh.
+- Header shows **"Remembers this conversation"** so users know follow-ups work naturally.
+
+### Inspect Chat Memory in DBeaver
+```sql
+SELECT id, conversation_id, message_type, LEFT(content, 100) AS preview, created_at
+FROM chat_memory_messages
+ORDER BY id DESC
+LIMIT 20;
+```
+
+---
+
+## 12. Common Operations & Troubleshooting
 
 ### Re-index After Updating `USER_HELP_GUIDE.md`
 Because startup auto-indexing skips when `vector_store` already has rows, trigger a re-index after editing `USER_HELP_GUIDE.md`:
@@ -349,7 +431,7 @@ LIMIT 20;
 
 ---
 
-## 12. Key Design Decisions (Interview Talking Points)
+## 13. Key Design Decisions (Interview Talking Points)
 - **Why RAG instead of fine-tuning?** Help docs change often; updating `vector_store` via `/reindex` takes seconds and guarantees zero training cost with traceable source citations.
 - **Why `pgvector` instead of a separate vector DB?** SmartSlot already runs PostgreSQL 16 (with PostGIS). Adding `pgvector` keeps transactions, backups, Docker Compose, and ops in one database.
 - **Why HNSW + cosine similarity?** Cosine distance measures semantic direction rather than text length, and HNSW scales fast for approximate nearest-neighbor retrieval.

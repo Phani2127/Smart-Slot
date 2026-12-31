@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @RestController
@@ -38,15 +40,19 @@ public class OwnerReceiptController {
     }
 
     @GetMapping
-    @Operation(summary = "List receipts and payment summary KPIs for a shop")
+    @Operation(summary = "List receipts and payment summary KPIs for a shop with optional date range filtering")
     public OwnerReceiptsPageResponse list(@AuthenticationPrincipal UserPrincipal owner,
                                           @RequestParam UUID shopId,
                                           @RequestParam(required = false) PaymentStatus status,
                                           @RequestParam(required = false) String q,
+                                          @RequestParam(required = false) String range,
+                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
                                           @RequestParam(defaultValue = "0") int page,
                                           @RequestParam(defaultValue = "12") int size) {
         int safeSize = Math.min(Math.max(size, 1), 100);
-        return receiptService.listOwnerReceipts(owner, shopId, status, q, PageRequest.of(Math.max(page, 0), safeSize));
+        return receiptService.listOwnerReceipts(
+                owner, shopId, status, q, range, from, to, PageRequest.of(Math.max(page, 0), safeSize));
     }
 
     @GetMapping("/{receiptId}")

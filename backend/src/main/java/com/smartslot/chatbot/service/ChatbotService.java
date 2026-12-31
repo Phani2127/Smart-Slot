@@ -1,11 +1,18 @@
 package com.smartslot.chatbot.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.smartslot.chatbot.config.ChatbotConfig;
+import com.smartslot.chatbot.dto.ChatHistoryMessageDto;
 import com.smartslot.chatbot.dto.ChatResponse;
 import com.smartslot.chatbot.dto.ChatSourceDto;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.MessageType;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -16,15 +23,22 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 /**
- * Performs Retrieval-Augmented Generation (RAG) in both blocking and streaming (SSE) modes:
- * 1. Embeds the user's question with Gemini (handled automatically by Spring AI VectorStore).
- * 2. Runs cosine-similarity vector search in PostgreSQL pgvector.
- * 3. Sends the retrieved chunks + question to Gemini chat model for a grounded answer.
+ * Performs Retrieval-Augmented Generation (RAG) with persistent per-user {@link ChatMemory}
+ * in both blocking and streaming (SSE) modes:
+ * <ol>
+ *   <li>Namespaces the conversation ID to the authenticated user ({@code user:<uuid>:<id>}).</li>
+ *   <li>Augments follow-up search queries with the prior user turn when helpful.</li>
+ *   <li>Runs cosine-similarity vector search in PostgreSQL pgvector.</li>
+ *   <li>Places retrieved docs inside the per-turn system message (NOT the user message) so
+ *       persisted chat memory stays compact and stores only clean user/assistant turns.</li>
+ *   <li>Delegates history loading &amp; saving automatically to {@code MessageChatMemoryAdvisor}.</li>
+ * </ol>
  */
 @Service
 @ConditionalOnProperty(name = "app.chatbot.enabled", havingValue = "true")
@@ -34,31 +48,41 @@ public class ChatbotService {
     private static final int TOP_K = 5;
     private static final double SIMILARITY_THRESHOLD = 0.35;
     private static final long STREAM_TIMEOUT_MS = 60_000L;
+    private static final String DEFAULT_CONV_SUFFIX = "default";
     private static final String NO_MATCH_MESSAGE =
             "I couldn't find relevant information for that question in the SmartSlot help guide. " +
                     "Try rephrasing your question, or contact the shop or platform admin for help.";
 
     private final VectorStore vectorStore;
     private final ChatClient chatClient;
+    private final ChatMemory chatMemory;
     private final ObjectMapper objectMapper;
 
     public ChatbotService(VectorStore vectorStore,
                           ChatClient smartSlotChatClient,
+                          ChatMemory smartSlotChatMemory,
                           ObjectMapper objectMapper) {
         this.vectorStore = vectorStore;
         this.chatClient = smartSlotChatClient;
+        this.chatMemory = smartSlotChatMemory;
         this.objectMapper = objectMapper;
     }
 
-    public ChatResponse ask(String question) {
-        List<Document> matches = retrieveMatches(question);
+    public ChatResponse ask(UUID userId, String clientConversationId, String question) {
+        String scopedConvId = scopeConversationId(userId, clientConversationId);
+        String cleanQuestion = question.trim();
+        List<Document> matches = retrieveMatches(scopedConvId, cleanQuestion);
+
         if (matches.isEmpty()) {
+            chatMemory.add(scopedConvId, List.of(new UserMessage(cleanQuestion), new AssistantMessage(NO_MATCH_MESSAGE)));
             return new ChatResponse(NO_MATCH_MESSAGE, List.of());
         }
 
-        String prompt = buildPrompt(question, matches);
+        String systemWithContext = buildSystemWithContext(matches);
         String answer = chatClient.prompt()
-                .user(prompt)
+                .system(systemWithContext)
+                .user(cleanQuestion)
+                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, scopedConvId))
                 .call()
                 .content();
 
@@ -66,10 +90,14 @@ public class ChatbotService {
     }
 
     /**
-     * Streams retrieved sources first, then emits Gemini answer tokens over SSE so
-     * users see responses immediately without waiting for the full completion.
+     * Streams retrieved sources first, then emits Gemini answer tokens over SSE.
+     * {@code MessageChatMemoryAdvisor} automatically saves the user turn and completed
+     * assistant response into PostgreSQL when the stream finishes.
      */
-    public SseEmitter stream(String question) {
+    public SseEmitter stream(UUID userId, String clientConversationId, String question) {
+        String scopedConvId = scopeConversationId(userId, clientConversationId);
+        String cleanQuestion = question.trim();
+
         SseEmitter emitter = new SseEmitter(STREAM_TIMEOUT_MS);
         AtomicBoolean closed = new AtomicBoolean(false);
         emitter.onCompletion(() -> closed.set(true));
@@ -81,12 +109,16 @@ public class ChatbotService {
 
         CompletableFuture.runAsync(() -> {
             try {
-                List<Document> matches = retrieveMatches(question);
+                List<Document> matches = retrieveMatches(scopedConvId, cleanQuestion);
                 if (closed.get()) {
                     return;
                 }
 
                 if (matches.isEmpty()) {
+                    chatMemory.add(scopedConvId, List.of(
+                            new UserMessage(cleanQuestion),
+                            new AssistantMessage(NO_MATCH_MESSAGE)
+                    ));
                     sendEvent(emitter, closed, "sources", List.of());
                     sendEvent(emitter, closed, "token", Map.of("text", NO_MATCH_MESSAGE));
                     sendEvent(emitter, closed, "done", Map.of());
@@ -97,10 +129,12 @@ public class ChatbotService {
                 }
 
                 sendEvent(emitter, closed, "sources", toSources(matches));
-                String prompt = buildPrompt(question, matches);
+                String systemWithContext = buildSystemWithContext(matches);
 
                 chatClient.prompt()
-                        .user(prompt)
+                        .system(systemWithContext)
+                        .user(cleanQuestion)
+                        .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, scopedConvId))
                         .stream()
                         .content()
                         .doOnNext(chunk -> {
@@ -136,9 +170,44 @@ public class ChatbotService {
         return emitter;
     }
 
-    private List<Document> retrieveMatches(String question) {
+    public List<ChatHistoryMessageDto> getHistory(UUID userId, String clientConversationId) {
+        String scopedConvId = scopeConversationId(userId, clientConversationId);
+        return chatMemory.get(scopedConvId).stream()
+                .filter(m -> m.getMessageType() == MessageType.USER || m.getMessageType() == MessageType.ASSISTANT)
+                .map(m -> new ChatHistoryMessageDto(
+                        m.getMessageType() == MessageType.USER ? "user" : "assistant",
+                        m.getText()
+                ))
+                .toList();
+    }
+
+    public void clearHistory(UUID userId, String clientConversationId) {
+        String scopedConvId = scopeConversationId(userId, clientConversationId);
+        chatMemory.clear(scopedConvId);
+    }
+
+    /**
+     * Strictly scopes every conversation ID to the authenticated user so one user
+     * can never read or clear another user's persisted chat memory.
+     */
+    private String scopeConversationId(UUID userId, String clientConversationId) {
+        String raw = (clientConversationId == null || clientConversationId.isBlank())
+                ? DEFAULT_CONV_SUFFIX
+                : clientConversationId.trim().replaceAll("[^a-zA-Z0-9_-]", "");
+        if (raw.isEmpty()) {
+            raw = DEFAULT_CONV_SUFFIX;
+        }
+        if (raw.length() > 48) {
+            raw = raw.substring(0, 48);
+        }
+        return "u:" + userId + ":" + raw;
+    }
+
+    private List<Document> retrieveMatches(String scopedConvId, String question) {
+        // Combine short follow-up questions with the last user turn for better vector recall
+        String searchQuery = buildContextualSearchQuery(scopedConvId, question);
         SearchRequest searchRequest = SearchRequest.builder()
-                .query(question.trim())
+                .query(searchQuery)
                 .topK(TOP_K)
                 .similarityThreshold(SIMILARITY_THRESHOLD)
                 .build();
@@ -146,7 +215,21 @@ public class ChatbotService {
         return matches == null ? List.of() : matches;
     }
 
-    private String buildPrompt(String question, List<Document> matches) {
+    private String buildContextualSearchQuery(String scopedConvId, String question) {
+        if (question.length() >= 55) {
+            return question;
+        }
+        List<Message> history = chatMemory.get(scopedConvId);
+        for (int i = history.size() - 1; i >= 0; i--) {
+            Message msg = history.get(i);
+            if (msg.getMessageType() == MessageType.USER && msg.getText() != null && !msg.getText().isBlank()) {
+                return msg.getText().trim() + " " + question;
+            }
+        }
+        return question;
+    }
+
+    private String buildSystemWithContext(List<Document> matches) {
         String context = matches.stream()
                 .map(doc -> {
                     String section = String.valueOf(doc.getMetadata().getOrDefault("section", "SmartSlot Help Guide"));
@@ -154,15 +237,11 @@ public class ChatbotService {
                 })
                 .collect(Collectors.joining("\n\n---\n\n"));
 
-        return """
-                Use ONLY the following SmartSlot documentation context to answer the user's question.
+        return ChatbotConfig.SYSTEM_PROMPT + """
 
-                Context:
+                Documentation Context (use ONLY this context and prior conversation turns):
                 %s
-
-                User Question:
-                %s
-                """.formatted(context, question.trim());
+                """.formatted(context);
     }
 
     private List<ChatSourceDto> toSources(List<Document> matches) {

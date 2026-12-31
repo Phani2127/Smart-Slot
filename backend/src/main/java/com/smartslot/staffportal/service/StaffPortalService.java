@@ -12,10 +12,12 @@ import com.smartslot.appointment.service.AppointmentService;
 import com.smartslot.common.util.TokenHashUtil;
 import com.smartslot.employee.entity.Employee;
 import com.smartslot.employee.repository.EmployeeRepository;
+import com.smartslot.exception.AppException;
 import com.smartslot.exception.BadRequestException;
 import com.smartslot.exception.ForbiddenException;
 import com.smartslot.exception.ResourceNotFoundException;
 import com.smartslot.exception.UnauthorizedException;
+import org.springframework.http.HttpStatus;
 import com.smartslot.notification.entity.NotificationType;
 import com.smartslot.notification.service.NotificationService;
 import com.smartslot.receipt.dto.IssueReceiptRequest;
@@ -48,6 +50,7 @@ import java.util.UUID;
 public class StaffPortalService {
 
     public static final int OTP_TTL_MINUTES = 10;
+    public static final int OTP_RESEND_COOLDOWN_SECONDS = 60;
     public static final int SESSION_TTL_HOURS = 12;
     private static final int MAX_OTP_ATTEMPTS = 5;
     private static final int OPAQUE_TOKEN_BYTES = 32;
@@ -117,6 +120,16 @@ public class StaffPortalService {
         Employee emp = requireActiveEmployeeByToken(portalToken);
         Shop shop = emp.getShop();
         Instant now = clock.instant();
+
+        // Enforce 60-second per-employee resend cooldown to stop OTP spam and brute-force resets
+        otpRepository.findTopByEmployeeIdOrderByCreatedAtDesc(emp.getId()).ifPresent(lastOtp -> {
+            long elapsedSeconds = Duration.between(lastOtp.getCreatedAt(), now).getSeconds();
+            if (elapsedSeconds < OTP_RESEND_COOLDOWN_SECONDS) {
+                long wait = OTP_RESEND_COOLDOWN_SECONDS - elapsedSeconds;
+                throw new AppException(HttpStatus.TOO_MANY_REQUESTS,
+                        "Please wait " + wait + " seconds before requesting another OTP.");
+            }
+        });
 
         // Invalidate any previous unused OTPs for this employee
         otpRepository.invalidateAllActiveByEmployeeId(emp.getId(), now);

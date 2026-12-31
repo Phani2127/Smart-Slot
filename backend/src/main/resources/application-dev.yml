@@ -11,6 +11,7 @@ app:
   # Local development defaults ONLY — always override via environment variables in production!
   jwt:
     secret: ${JWT_SECRET:c21hcnRzbG90LWRldi1vbmx5LWp3dC1zZWNyZXQta2V5LWNoYW5nZS1pbi1wcm9kdWN0aW9uLTIwMjY=}
+    cookie-secure: ${JWT_COOKIE_SECURE:false}
   admin-seed:
     enabled: ${ADMIN_SEED_ENABLED:true}
     email: ${ADMIN_EMAIL:admin@smartslot.local}

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { Download, Eye, Receipt, Search, Store } from 'lucide-react';
+import { CalendarDays, Download, Eye, Receipt, Search, Store, X } from 'lucide-react';
 import { selectSelectedOwnerShop } from '../../features/shops/shopsSlice';
 import { receiptApi } from '../../api/receiptApi';
 import Badge from '../../components/common/Badge';
@@ -27,6 +27,13 @@ const STATUS_TABS = [
   { key: 'PAID', label: 'Paid' },
 ];
 
+const RANGE_PRESETS = [
+  { key: 'ALL', label: 'All Time' },
+  { key: 'TODAY', label: 'Today' },
+  { key: 'WEEK', label: 'This Week' },
+  { key: 'MONTH', label: 'This Month' },
+];
+
 export default function OwnerReceiptsPage() {
   const activeShop = useSelector(selectSelectedOwnerShop);
   const latestNotificationId = useSelector((state) => state.notifications.items[0]?.id || null);
@@ -40,6 +47,9 @@ export default function OwnerReceiptsPage() {
     pendingBillsCount: 0,
   });
   const [statusFilter, setStatusFilter] = useState('');
+  const [dateRange, setDateRange] = useState('ALL'); // ALL | TODAY | WEEK | MONTH | CUSTOM
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebounce(search, 300);
   const [page, setPage] = useState(0);
@@ -54,13 +64,21 @@ export default function OwnerReceiptsPage() {
 
   const loadReceipts = () => {
     if (!activeShop?.id) return;
+    if (fromDate && toDate && fromDate > toDate) {
+      setError("'From' date cannot be after 'To' date.");
+      return;
+    }
     setLoading(true);
     setError(null);
+    const isCustom = Boolean(fromDate || toDate);
     receiptApi
       .listOwnerReceipts({
         shopId: activeShop.id,
         status: statusFilter || undefined,
         q: debouncedSearch || undefined,
+        range: !isCustom && dateRange !== 'ALL' ? dateRange : undefined,
+        from: fromDate || undefined,
+        to: toDate || undefined,
         page,
         size: 12,
       })
@@ -82,7 +100,28 @@ export default function OwnerReceiptsPage() {
   useEffect(() => {
     loadReceipts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeShop?.id, statusFilter, debouncedSearch, page, latestNotificationId]);
+  }, [activeShop?.id, statusFilter, dateRange, fromDate, toDate, debouncedSearch, page, latestNotificationId]);
+
+  const handleSelectPreset = (key) => {
+    setDateRange(key);
+    setFromDate('');
+    setToDate('');
+    setPage(0);
+  };
+
+  const handleFromChange = (val) => {
+    setFromDate(val);
+    setDateRange(val || toDate ? 'CUSTOM' : 'ALL');
+    setPage(0);
+  };
+
+  const handleToChange = (val) => {
+    setToDate(val);
+    setDateRange(fromDate || val ? 'CUSTOM' : 'ALL');
+    setPage(0);
+  };
+
+  const hasDateFilter = dateRange !== 'ALL' || Boolean(fromDate || toDate);
 
   const handleIssueBill = async (payload) => {
     if (!billTarget) return;
@@ -162,38 +201,106 @@ export default function OwnerReceiptsPage() {
       </div>
 
       {/* Filters & Search */}
-      <div className="card flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => {
-                setStatusFilter(tab.key);
+      <div className="card space-y-3 p-4">
+        {/* Date Range Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3 dark:border-slate-800">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+              <CalendarDays className="h-3.5 w-3.5" /> Period:
+            </span>
+            {RANGE_PRESETS.map((preset) => {
+              const active = dateRange === preset.key && !fromDate && !toDate;
+              return (
+                <button
+                  key={preset.key}
+                  type="button"
+                  onClick={() => handleSelectPreset(preset.key)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? 'bg-brand-teal text-white shadow-sm'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="rcp-from" className="text-[11px] font-semibold uppercase text-slate-400">
+                From
+              </label>
+              <input
+                id="rcp-from"
+                type="date"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={(e) => handleFromChange(e.target.value)}
+                className="input-field py-1.5 text-xs"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="rcp-to" className="text-[11px] font-semibold uppercase text-slate-400">
+                To
+              </label>
+              <input
+                id="rcp-to"
+                type="date"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={(e) => handleToChange(e.target.value)}
+                className="input-field py-1.5 text-xs"
+              />
+            </div>
+            {hasDateFilter && (
+              <button
+                type="button"
+                onClick={() => handleSelectPreset('ALL')}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                title="Clear date filter"
+              >
+                <X className="h-3.5 w-3.5" /> Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Status Tabs & Search Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            {STATUS_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(tab.key);
+                  setPage(0);
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  statusFilter === tab.key
+                    ? 'bg-brand-violet text-white shadow-sm'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
                 setPage(0);
               }}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                statusFilter === tab.key
-                  ? 'bg-brand-violet text-white shadow-sm'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            placeholder="Search receipt #, customer, ref..."
-            className="input-field py-2 pl-9 text-sm"
-          />
+              placeholder="Search receipt #, customer, ref..."
+              className="input-field py-2 pl-9 text-sm"
+            />
+          </div>
         </div>
       </div>
 

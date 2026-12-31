@@ -19,5 +19,6 @@ app:
     secret: dGVzdC1qd3Qtc2VjcmV0LWtleS1mb3Itc21hcnRzbG90LXVuaXQtdGVzdHMtMjAyNi1zZWN1cmU=
     access-token-minutes: 15
     refresh-token-days: 7
+    cookie-secure: false
   admin-seed:
     enabled: false

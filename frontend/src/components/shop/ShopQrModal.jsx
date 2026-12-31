@@ -107,34 +107,51 @@ export default function ShopQrModal({ isOpen, onClose, shop }) {
       toast.info('Please allow pop-ups to print the QR standee.');
       return;
     }
-    printWin.document.write(`
-      <!doctype html>
-      <html>
-        <head>
-          <title>${shop.name} — Check-In QR</title>
-          <style>
-            body { font-family: Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #fff; color: #0f172a; }
-            .card { border: 2px solid #e2e8f0; border-radius: 24px; padding: 48px 40px; text-align: center; max-width: 420px; }
-            .brand { color: #4f46e5; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 12px; }
-            h1 { font-size: 26px; margin: 0 0 6px; color: #1e1b4b; }
-            p { font-size: 14px; color: #475569; margin: 0 0 24px; }
-            .qr { display: inline-block; padding: 16px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; }
-            .note { margin-top: 20px; font-size: 13px; color: #64748b; }
-          </style>
-        </head>
-        <body>
-          <div class="card">
-            <div class="brand">SmartSlot Self Check-In</div>
-            <h1>${shop.name}</h1>
-            <p>${[shop.area, shop.city].filter(Boolean).join(', ')}</p>
-            <div class="qr">${svg.outerHTML}</div>
-            <div class="note">Point your phone camera at this QR code to confirm your arrival.</div>
-          </div>
-          <script>window.onload = () => { window.print(); };</script>
-        </body>
-      </html>
-    `);
-    printWin.document.close();
+    // Build popup DOM safely using textContent & importNode (never interpolate untrusted text into HTML)
+    const doc = printWin.document;
+    doc.open();
+    doc.write('<!doctype html><html><head></head><body></body></html>');
+    doc.close();
+
+    doc.title = `${shop.name} — Check-In QR`;
+    const style = doc.createElement('style');
+    style.textContent = `
+      body { font-family: Inter, system-ui, sans-serif; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; background: #fff; color: #0f172a; }
+      .card { border: 2px solid #e2e8f0; border-radius: 24px; padding: 48px 40px; text-align: center; max-width: 420px; }
+      .brand { color: #4f46e5; font-size: 14px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 12px; }
+      h1 { font-size: 26px; margin: 0 0 6px; color: #1e1b4b; }
+      p { font-size: 14px; color: #475569; margin: 0 0 24px; }
+      .qr { display: inline-block; padding: 16px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; }
+      .note { margin-top: 20px; font-size: 13px; color: #64748b; }
+    `;
+    doc.head.appendChild(style);
+
+    const card = doc.createElement('div');
+    card.className = 'card';
+
+    const brand = doc.createElement('div');
+    brand.className = 'brand';
+    brand.textContent = 'SmartSlot Self Check-In';
+
+    const heading = doc.createElement('h1');
+    heading.textContent = shop.name || '';
+
+    const location = doc.createElement('p');
+    location.textContent = [shop.area, shop.city].filter(Boolean).join(', ');
+
+    const qrBox = doc.createElement('div');
+    qrBox.className = 'qr';
+    qrBox.appendChild(doc.importNode(svg, true));
+
+    const note = doc.createElement('div');
+    note.className = 'note';
+    note.textContent = 'Point your phone camera at this QR code to confirm your arrival.';
+
+    card.append(brand, heading, location, qrBox, note);
+    doc.body.appendChild(card);
+
+    printWin.focus();
+    printWin.print();
   };
 
   return (

@@ -3,7 +3,8 @@ import { apiHelper } from './apiHelper';
 const API_BASE_URL = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 
 export const chatApi = {
-  ask: (question) => apiHelper.post('/api/chat', { question }).then((r) => r.data),
+  ask: (question, conversationId = 'default') =>
+    apiHelper.post('/api/chat', { question, conversationId }).then((r) => r.data),
 
   /**
    * Streams SmartSlot Assistant answers over Server-Sent Events (SSE).
@@ -13,7 +14,7 @@ export const chatApi = {
    * - onDone()
    * - onError(string)
    */
-  async askStream(question, { onSources, onToken, onDone, onError, signal } = {}) {
+  async askStream(question, { conversationId = 'default', onSources, onToken, onDone, onError, signal } = {}) {
     const response = await fetch(`${API_BASE_URL}/api/chat/stream`, {
       method: 'POST',
       credentials: 'include',
@@ -21,7 +22,7 @@ export const chatApi = {
         'Content-Type': 'application/json',
         Accept: 'text/event-stream',
       },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, conversationId }),
       signal,
     });
 
@@ -99,6 +100,10 @@ export const chatApi = {
     }
   },
 
+  getHistory: (conversationId = 'default') =>
+    apiHelper.get('/api/chat/history', { conversationId }).then((r) => r.data),
+  clearHistory: (conversationId = 'default') =>
+    apiHelper.delete('/api/chat/history', undefined, {}, { conversationId }).then((r) => r.data),
   status: () => apiHelper.get('/api/chat/status').then((r) => r.data),
   reindex: () => apiHelper.post('/api/admin/chat/reindex').then((r) => r.data),
 };

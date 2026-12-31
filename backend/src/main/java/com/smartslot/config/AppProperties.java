@@ -32,7 +32,7 @@ public record AppProperties(
         }
 
         public Jwt(String issuer, String secret, long accessTokenMinutes, long refreshTokenDays) {
-            this(issuer, secret, accessTokenMinutes, refreshTokenDays, false, "Lax");
+            this(issuer, secret, accessTokenMinutes, refreshTokenDays, true, "Lax");
         }
     }
 
