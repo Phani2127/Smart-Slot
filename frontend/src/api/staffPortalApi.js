@@ -1,4 +1,5 @@
 import { apiHelper } from './apiHelper';
+import { triggerBlobDownload } from './receiptApi';
 
 export const staffPortalApi = {
   getInfo: (token) =>
@@ -17,6 +18,25 @@ export const staffPortalApi = {
         note: note || '',
       })
       .then((r) => r.data),
+  completeAndBillAppointment: (token, appointmentId, receiptPayload) =>
+    apiHelper
+      .post(
+        `/api/staff/${encodeURIComponent(token)}/appointments/${appointmentId}/complete-and-bill`,
+        receiptPayload
+      )
+      .then((r) => r.data),
+  getAppointmentReceipt: (token, appointmentId) =>
+    apiHelper
+      .get(`/api/staff/${encodeURIComponent(token)}/appointments/${appointmentId}/receipt`)
+      .then((r) => r.data),
+  downloadAppointmentReceiptPdf: async (token, appointmentId, receiptNumber) => {
+    const res = await apiHelper.get(
+      `/api/staff/${encodeURIComponent(token)}/appointments/${appointmentId}/receipt/pdf`,
+      null,
+      'blob'
+    );
+    triggerBlobDownload(res.data, `SmartSlot-${receiptNumber || 'receipt'}.pdf`);
+  },
   cancelAppointment: (token, appointmentId, note) =>
     apiHelper
       .post(`/api/staff/${encodeURIComponent(token)}/appointments/${appointmentId}/cancel`, {

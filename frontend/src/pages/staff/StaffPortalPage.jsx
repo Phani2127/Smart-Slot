@@ -2,13 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   CalendarCheck2,
-  CheckCircle2,
   Clock,
   KeyRound,
   LogOut,
   Mail,
   MapPin,
+  Receipt,
   RefreshCw,
+  Send,
   ShieldCheck,
   User,
   XCircle,
@@ -21,6 +22,8 @@ import EmptyState from '../../components/common/EmptyState';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import Spinner from '../../components/common/Spinner';
 import ThemeToggle from '../../components/layout/ThemeToggle';
+import BillGeneratorModal from '../../components/receipt/BillGeneratorModal';
+import ReceiptViewModal from '../../components/receipt/ReceiptViewModal';
 import { useToast } from '../../components/common/ToastContext';
 import { getAppointmentStatus } from '../../utils/statusStyles';
 import { formatDate, formatDuration, formatTime } from '../../utils/dateTime';
@@ -51,6 +54,10 @@ export default function StaffPortalPage() {
   const [queueError, setQueueError] = useState(null);
   const [actingId, setActingId] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [billTarget, setBillTarget] = useState(null);
+  const [billSaving, setBillSaving] = useState(false);
+  const [viewReceipt, setViewReceipt] = useState(null);
+  const [viewReceiptApptId, setViewReceiptApptId] = useState(null);
 
   const loadInfo = () => {
     setInfoLoading(true);
@@ -149,16 +156,45 @@ export default function StaffPortalPage() {
     toast.info('Signed out.');
   };
 
-  const handleComplete = async (appt) => {
+  const handleCompleteAndForward = async (appt) => {
     setActingId(appt.id);
     try {
-      await staffPortalApi.completeAppointment(token, appt.id, 'Service completed');
-      toast.success(`Completed ${appt.customerName || appt.guestName || 'appointment'}! Moving to next.`);
+      await staffPortalApi.completeAppointment(token, appt.id, 'Forwarded to owner for billing');
+      toast.success(`Completed ${appt.customerName || appt.guestName || 'appointment'} and sent to owner for billing!`);
       loadQueue(true);
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Could not mark appointment as completed.'));
     } finally {
       setActingId(null);
+    }
+  };
+
+  const handleCompleteAndBill = async (payload) => {
+    if (!billTarget) return;
+    setBillSaving(true);
+    try {
+      const res = await staffPortalApi.completeAndBillAppointment(token, billTarget.id, payload);
+      toast.success(`Completed & receipt ${res.receipt?.receiptNumber || ''} generated!`);
+      setViewReceiptApptId(billTarget.id);
+      setViewReceipt(res.receipt);
+      setBillTarget(null);
+      loadQueue(true);
+    } finally {
+      setBillSaving(false);
+    }
+  };
+
+  const handleViewStaffReceipt = async (appt) => {
+    try {
+      const r = await staffPortalApi.getAppointmentReceipt(token, appt.id);
+      if (r.paymentStatus === 'PENDING_BILL') {
+        toast.info('Forwarded to the shop owner to finalize the bill.');
+        return;
+      }
+      setViewReceiptApptId(appt.id);
+      setViewReceipt(r);
+    } catch {
+      toast.info('No receipt generated for this appointment yet.');
     }
   };
 
@@ -462,15 +498,24 @@ export default function StaffPortalPage() {
                           </p>
                         )}
 
-                        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                        <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                           <Button
                             variant="teal"
                             className="flex-1"
-                            icon={CheckCircle2}
-                            loading={actingId === appt.id}
-                            onClick={() => handleComplete(appt)}
+                            icon={Receipt}
+                            disabled={actingId === appt.id}
+                            onClick={() => setBillTarget(appt)}
                           >
-                            Complete Service
+                            Complete &amp; Generate Bill
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            className="flex-1"
+                            icon={Send}
+                            loading={actingId === appt.id}
+                            onClick={() => handleCompleteAndForward(appt)}
+                          >
+                            Complete &amp; Send to Owner
                           </Button>
                           <Button
                             variant="danger"
@@ -479,7 +524,7 @@ export default function StaffPortalPage() {
                             disabled={actingId === appt.id}
                             onClick={() => setCancelTarget(appt)}
                           >
-                            Customer Didn&apos;t Come / Cancel
+                            Didn&apos;t Come / Cancel
                           </Button>
                         </div>
                       </div>
@@ -518,13 +563,23 @@ export default function StaffPortalPage() {
                           </p>
                         )}
                       </div>
-                      <div className="shrink-0 text-right">
+                      <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
                         <p className="text-sm font-bold text-slate-800">
                           {formatCurrency(appt.priceSnapshot)}
                         </p>
                         <p className="font-mono text-[10px] text-slate-400">
                           #{appt.bookingReference}
                         </p>
+                        {appt.status === 'COMPLETED' && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            icon={Receipt}
+                            onClick={() => handleViewStaffReceipt(appt)}
+                          >
+                            Receipt
+                          </Button>
+                        )}
                       </div>
                     </div>
                   );
@@ -545,6 +600,32 @@ export default function StaffPortalPage() {
         loading={Boolean(cancelTarget && actingId === cancelTarget.id)}
         inputLabel="Reason (optional)"
         inputPlaceholder="e.g. Customer did not arrive"
+      />
+
+      <BillGeneratorModal
+        isOpen={Boolean(billTarget)}
+        onClose={() => setBillTarget(null)}
+        appointment={billTarget}
+        onSubmit={handleCompleteAndBill}
+        submitting={billSaving}
+        title="Complete & Generate Bill"
+        submitLabel="Complete & Issue Receipt"
+      />
+
+      <ReceiptViewModal
+        isOpen={Boolean(viewReceipt)}
+        onClose={() => {
+          setViewReceipt(null);
+          setViewReceiptApptId(null);
+        }}
+        receipt={viewReceipt}
+        onDownloadPdf={(r) =>
+          staffPortalApi.downloadAppointmentReceiptPdf(
+            token,
+            viewReceiptApptId || r.appointmentId,
+            r.receiptNumber
+          )
+        }
       />
     </div>
   );

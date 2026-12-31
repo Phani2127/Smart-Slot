@@ -107,3 +107,40 @@ export const COMPLAINT_CATEGORIES = [
   { value: 'FRAUD', label: 'Suspected Fraud' },
   { value: 'OTHER', label: 'Other' },
 ];
+
+export const PAYMENT_STATUS_STYLES = {
+  PENDING_BILL: {
+    label: 'Awaiting Bill',
+    className: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-200 dark:border-indigo-700/60',
+  },
+  UNPAID: {
+    label: 'Unpaid',
+    className: 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-700/60',
+  },
+  PARTIALLY_PAID: {
+    label: 'Partially Paid',
+    className: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700/60',
+  },
+  PAID: {
+    label: 'Paid',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-700/60',
+  },
+};
+
+export const PAYMENT_METHODS = [
+  { value: 'CASH', label: 'Cash' },
+  { value: 'UPI', label: 'UPI' },
+  { value: 'CARD', label: 'Card' },
+  { value: 'OTHER', label: 'Other' },
+];
+
+export function getPaymentStatus(status) {
+  return PAYMENT_STATUS_STYLES[status] || {
+    label: status || 'Pending',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  };
+}
+
+export function getPaymentMethodLabel(method) {
+  return PAYMENT_METHODS.find((m) => m.value === method)?.label || method || '—';
+}

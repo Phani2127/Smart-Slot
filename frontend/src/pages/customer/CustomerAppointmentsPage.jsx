@@ -4,10 +4,12 @@ import { Link } from 'react-router-dom';
 import { Calendar } from 'lucide-react';
 import { fetchCustomerAppointments } from '../../features/appointments/appointmentsSlice';
 import { appointmentApi } from '../../api/appointmentApi';
+import { receiptApi } from '../../api/receiptApi';
 import AppointmentCard from '../../components/appointment/AppointmentCard';
 import RescheduleModal from '../../components/appointment/RescheduleModal';
 import ReviewModal from '../../components/appointment/ReviewModal';
 import ComplaintModal from '../../components/appointment/ComplaintModal';
+import ReceiptViewModal from '../../components/receipt/ReceiptViewModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import EmptyState from '../../components/common/EmptyState';
@@ -38,6 +40,20 @@ export default function CustomerAppointmentsPage() {
   const [rescheduleTarget, setRescheduleTarget] = useState(null);
   const [reviewTarget, setReviewTarget] = useState(null);
   const [complaintTarget, setComplaintTarget] = useState(null);
+  const [viewReceipt, setViewReceipt] = useState(null);
+
+  const handleOpenReceipt = async (appt) => {
+    try {
+      const r = await receiptApi.getCustomerReceiptByAppointment(appt.id);
+      if (!r || r.paymentStatus === 'PENDING_BILL') {
+        toast.info('Your digital receipt is being prepared by the shop.');
+        return;
+      }
+      setViewReceipt(r);
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not load receipt.'));
+    }
+  };
 
   const reload = () => {
     dispatch(
@@ -128,6 +144,7 @@ export default function CustomerAppointmentsPage() {
                 onCancel={(a) => setCancelTarget(a)}
                 onReschedule={(a) => setRescheduleTarget(a)}
                 onReview={(a) => setReviewTarget(a)}
+                onReceipt={handleOpenReceipt}
                 onComplaint={(a) => setComplaintTarget(a)}
               />
             ))}
@@ -180,6 +197,13 @@ export default function CustomerAppointmentsPage() {
         shopName={complaintTarget?.shopName}
         appointmentId={complaintTarget?.id}
         onSuccess={() => toast.success('Report submitted to our team.')}
+      />
+
+      <ReceiptViewModal
+        isOpen={Boolean(viewReceipt)}
+        onClose={() => setViewReceipt(null)}
+        receipt={viewReceipt}
+        onDownloadPdf={(r) => receiptApi.downloadCustomerPdf(r.id, r.receiptNumber)}
       />
     </div>
   );

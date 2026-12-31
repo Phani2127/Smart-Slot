@@ -289,7 +289,7 @@ class AppointmentServiceTest {
         when(appointmentRepository.findById(futureAppt.getId())).thenReturn(Optional.of(futureAppt));
 
         assertThrows(BadRequestException.class, () -> appointmentService.updateStatusByOwnerOrAdmin(
-                UserPrincipal.from(owner), futureAppt.getId(), new UpdateAppointmentStatusRequest(AppointmentStatus.COMPLETED, null)));
+                UserPrincipal.from(owner), futureAppt.getId(), new UpdateAppointmentStatusRequest(AppointmentStatus.NO_SHOW, null)));
 
         Appointment startedAppt = new Appointment("SS-55555555", shop, svc, emp1, customer,
                 BookingSource.ONLINE, NOW.minus(1, ChronoUnit.HOURS), NOW.minus(30, ChronoUnit.MINUTES), 30, svc.getPrice());

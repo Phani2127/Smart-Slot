@@ -572,18 +572,62 @@ Click the **Route** button on the shop card, map popup, or shop detail page. It 
 - **Services** — Add, edit, and activate/deactivate services
 - **Staff** — Manage employees and assign services to each person
 - **Availability** — Set weekly hours, breaks, holidays, and blocked time periods
-- **Appointments** — View bookings, add walk-ins, mark Completed / No Show / Cancelled
+- **Appointments** — View bookings, add walk-ins, mark Completed (even before start time if served early) / No Show / Cancelled, and generate bills
+- **Receipts** — Track Total Billed, Collected, Pending Balance, and Awaiting Bill; apply discounts or extra charges; record full/partial payments (`Cash`, `UPI`, `Card`, `Other`); download PDFs; and share receipts
+- **Staff** — Add employees, assign services, and open **Staff Link** to share each employee's passwordless OTP portal link & QR code
+- **My Shops (QR Code)** — Download or print each shop's permanent customer check-in QR code (editable public URL for phone access)
 - **Reviews** — Read customer reviews and post owner replies
-- **Profile** & **Notifications** — Manage account info and alerts
+- **Profile** & **Notifications** — Manage account info, active logged-in devices (with instant Sign Out / Revoke), and real-time alerts
+
+### Employees (Staff Portal Link)
+- Open the unique link or QR code shared by the shop owner (no password required)
+- Request a 6-digit login code (sent to both the employee's email if saved and the shop owner's email)
+- View only your own **Upcoming Customers** (checked-in customers appear first) and **Completed & Cancelled** history
+- Choose **Complete & Generate Bill** (creates and shares the PDF receipt right away) or **Complete & Send to Owner** (forwards the completed visit to the owner to finalize billing)
+- Both options work even before the scheduled time slot if the customer arrived early
+- Cancel and move to the next customer if a customer does not arrive
+- Note: The floating help chatbot is hidden on the Staff Portal to keep the screen focused
 
 ### Admins (**Admin Console**)
-- **Dashboard** — Platform-wide KPIs and summary stats
-- **Shops Approval** — Review pending, approved, and rejected shops; click **View** to verify every detail and approve/reject
+- **Dashboard** — Real-time platform analytics with date range filters (**Today**, **This Week**, **This Month**), optional AI Executive Briefing & Ask AI Analyst (toggleable in **Settings**)
+- **Shops Approval** — Searchable tabs for pending, approved, and rejected shops; click **View** to inspect every detail and approve/reject
 - **Users** — Filter users by role and block/unblock accounts
-- **Appointments** — Platform-wide booking overview
+- **Appointments** — Platform-wide booking overview with **Complete** (including before start time), **Complete & Bill**, and **Bill / Receipt** actions (view PDF, record follow-up payment, copy link, and share)
 - **Complaints** — Investigate and update customer complaints
 - **Categories** — Create, edit, and activate/deactivate shop categories
-- **Notifications** — Alerts for newly submitted and resubmitted shops
+- **Settings** — Turn the AI-powered Admin Dashboard on or off
+- **Notifications** — Real-time alerts for newly submitted and resubmitted shops
+
+---
+
+## 13b. Newer Features Overview (Plain-Language Guide)
+
+### Digital Receipts & Payments
+After completing an appointment, SmartSlot can generate a professional digital receipt instead of a handwritten bill.
+- **Auto-populated services:** Every booked service and price fills in automatically.
+- **Discounts & additional charges:** Apply a flat amount or percentage discount (with validation so discounts cannot exceed the total or 100%) and add optional charges with descriptions.
+- **Payment methods:** Choose **Cash**, **UPI**, **Card**, or **Other**.
+- **Full or partial payments:** Record a partial payment now and add follow-up payments later from **Receipts** until the balance reaches zero. Status updates automatically between **Awaiting Bill**, **Unpaid**, **Partially Paid**, and **Paid**.
+- **PDF & sharing:** Download an A4 PDF receipt, print it, copy a shareable receipt link (customers can view and download without logging in), or send an in-app and email notification.
+- **Viewing receipts:** Customers can open **View Receipt** on any completed booking in **My Appointments**. Owners use **Receipts** in the sidebar. Admins can complete and bill directly from **All Appointments**.
+
+### Customer QR Self Check-In
+Each shop has one permanent QR code (available in **Owner Portal → My Shops → QR Code** and the Owner Dashboard).
+- When a customer scans it on their phone, they see their eligible appointments for that shop and confirm check-in.
+- The owner's dashboard and the assigned employee's Staff Portal update immediately so checked-in customers are highlighted first.
+
+### Multi-Service Booking & All-Shops Discovery
+- Customers can select **multiple services** in a single appointment — duration and price add up automatically.
+- On the Discover page, switch between **Near Me** and **All Shops** (or pick **Any distance**) to browse and book shops even outside your usual distance range.
+
+### Active Sessions & Instant Sign-Out
+- Open **Profile** (click your name/avatar next to notifications) to see every device where your account is logged in.
+- Click **Revoke** on any device or **Sign Out of All Devices** — access is revoked immediately on that device.
+
+### Help Assistant (Chatbot)
+- Available after logging in so usage stays protected.
+- Shows role-specific starter questions for Customers, Shop Owners, and Admins and streams answers word by word.
+- Supports **Light** and **Dark** themes across mobile, tablet, and desktop screens.
 
 ---
 

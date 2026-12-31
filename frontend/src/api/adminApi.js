@@ -38,6 +38,10 @@ export const adminApi = {
   // Appointments
   listAppointments: (params) =>
     apiHelper.get('/api/admin/appointments', cleanParams(params)).then((r) => r.data),
+  updateAppointmentStatus: (id, payload) =>
+    apiHelper.put(`/api/admin/appointments/${id}/status`, payload).then((r) => r.data),
+  completeAndBillAppointment: (id, payload) =>
+    apiHelper.post(`/api/admin/appointments/${id}/complete-and-bill`, payload).then((r) => r.data),
 
   // Complaints
   listComplaints: (params) =>

@@ -268,8 +268,8 @@ public class AppointmentService {
         }
 
         Instant now = Instant.now(clock);
-        if ((target == AppointmentStatus.COMPLETED || target == AppointmentStatus.NO_SHOW)
-                && now.isBefore(appt.getStartTime())) {
+        // Allow COMPLETED before start time (e.g. customer served early); keep NO_SHOW blocked until start time
+        if (target == AppointmentStatus.NO_SHOW && now.isBefore(appt.getStartTime())) {
             throw new BadRequestException("Cannot mark appointment as " + target + " before its start time");
         }
 

@@ -18,8 +18,12 @@ import com.smartslot.exception.ResourceNotFoundException;
 import com.smartslot.exception.UnauthorizedException;
 import com.smartslot.notification.entity.NotificationType;
 import com.smartslot.notification.service.NotificationService;
+import com.smartslot.receipt.dto.IssueReceiptRequest;
+import com.smartslot.receipt.dto.ReceiptResponse;
+import com.smartslot.receipt.service.ReceiptService;
 import com.smartslot.shop.entity.Shop;
 import com.smartslot.staffportal.dto.StaffAppointmentsResponse;
+import com.smartslot.staffportal.dto.StaffCompleteAndBillResponse;
 import com.smartslot.staffportal.dto.StaffOtpSendResponse;
 import com.smartslot.staffportal.dto.StaffPortalInfoResponse;
 import com.smartslot.staffportal.entity.EmployeeOtp;
@@ -57,6 +61,7 @@ public class StaffPortalService {
     private final AppointmentStatusHistoryRepository historyRepository;
     private final AppointmentService appointmentService;
     private final NotificationService notificationService;
+    private final ReceiptService receiptService;
     private final StaffOtpEmailService otpEmailService;
     private final Clock clock;
 
@@ -68,6 +73,7 @@ public class StaffPortalService {
                               AppointmentStatusHistoryRepository historyRepository,
                               AppointmentService appointmentService,
                               NotificationService notificationService,
+                              ReceiptService receiptService,
                               StaffOtpEmailService otpEmailService,
                               Clock clock) {
         this.employeeRepository = employeeRepository;
@@ -78,6 +84,7 @@ public class StaffPortalService {
         this.historyRepository = historyRepository;
         this.appointmentService = appointmentService;
         this.notificationService = notificationService;
+        this.receiptService = receiptService;
         this.otpEmailService = otpEmailService;
         this.clock = clock;
     }
@@ -232,22 +239,20 @@ public class StaffPortalService {
             throw new BadRequestException("Only confirmed appointments can be completed.");
         }
 
-        Instant now = clock.instant();
-        // Allow completing once checked in OR once scheduled start time has arrived
-        if (appt.getCheckedInAt() == null && now.isBefore(appt.getStartTime())) {
-            throw new BadRequestException("You can complete this appointment once the customer checks in or at the scheduled time.");
-        }
-
+        // Employees may complete an appointment early if the customer arrived ahead of time
         appt.setStatus(AppointmentStatus.COMPLETED);
         appt = appointmentRepository.save(appt);
 
         String historyNote = (note != null && !note.isBlank())
-                ? "Completed by " + emp.getFullName() + ": " + note.trim()
-                : "Completed by staff member " + emp.getFullName();
+                ? "Completed by " + emp.getFullName() + " (forwarded to owner for billing): " + note.trim()
+                : "Completed by staff member " + emp.getFullName() + " and forwarded to owner for billing";
         historyRepository.save(new AppointmentStatusHistory(
                 appt, AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED,
                 appt.getStartTime(), appt.getStartTime(), emp.getShop().getOwner(), historyNote
         ));
+
+        // Create PENDING_BILL draft receipt & notify owner so they can finalize the bill
+        receiptService.createDraftForOwner(appt, emp.getFullName());
 
         if (appt.getCustomer() != null) {
             notificationService.notifyUser(
@@ -255,21 +260,66 @@ public class StaffPortalService {
                     NotificationType.BOOKING_COMPLETED,
                     "Appointment Completed",
                     "Your appointment " + appt.getBookingReference() + " with " + emp.getFullName()
-                            + " at " + emp.getShop().getName() + " has been completed.",
+                            + " at " + emp.getShop().getName() + " has been completed. Your receipt will be ready shortly.",
                     "APPOINTMENT",
                     appt.getId()
             );
         }
-        notificationService.notifyUser(
-                emp.getShop().getOwner(),
-                NotificationType.BOOKING_COMPLETED,
-                "Appointment Completed by Staff",
-                emp.getFullName() + " completed booking #" + appt.getBookingReference() + ".",
-                "APPOINTMENT",
-                appt.getId()
-        );
 
         return appointmentService.toResponse(appt);
+    }
+
+    @Transactional
+    public StaffCompleteAndBillResponse completeAndBillAppointment(String portalToken,
+                                                                   String rawSessionToken,
+                                                                   UUID appointmentId,
+                                                                   IssueReceiptRequest receiptRequest) {
+        Employee emp = requireAuthenticatedEmployee(portalToken, rawSessionToken);
+        Appointment appt = requireOwnedAppointment(emp, appointmentId);
+
+        if (appt.getStatus() == AppointmentStatus.CONFIRMED) {
+            // Employees may complete & bill an appointment early if the customer arrived ahead of time
+            appt.setStatus(AppointmentStatus.COMPLETED);
+            appt = appointmentRepository.save(appt);
+
+            historyRepository.save(new AppointmentStatusHistory(
+                    appt, AppointmentStatus.CONFIRMED, AppointmentStatus.COMPLETED,
+                    appt.getStartTime(), appt.getStartTime(), emp.getShop().getOwner(),
+                    "Completed & billed directly by staff member " + emp.getFullName()
+            ));
+
+            if (appt.getCustomer() != null) {
+                notificationService.notifyUser(
+                        appt.getCustomer(),
+                        NotificationType.BOOKING_COMPLETED,
+                        "Appointment Completed",
+                        "Your appointment " + appt.getBookingReference() + " with " + emp.getFullName()
+                                + " at " + emp.getShop().getName() + " has been completed.",
+                        "APPOINTMENT",
+                        appt.getId()
+                );
+            }
+        } else if (appt.getStatus() != AppointmentStatus.COMPLETED) {
+            throw new BadRequestException("Only confirmed or completed appointments can be billed.");
+        }
+
+        ReceiptResponse receipt = receiptService.issueOrUpdateReceipt(
+                appt, receiptRequest, emp.getFullName(), "EMPLOYEE");
+        return new StaffCompleteAndBillResponse(appointmentService.toResponse(appt), receipt);
+    }
+
+    @Transactional(readOnly = true)
+    public ReceiptResponse getAppointmentReceipt(String portalToken, String rawSessionToken, UUID appointmentId) {
+        Employee emp = requireAuthenticatedEmployee(portalToken, rawSessionToken);
+        Appointment appt = requireOwnedAppointment(emp, appointmentId);
+        return receiptService.getByAppointmentIdInternal(appt.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("No receipt generated for this appointment yet."));
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getAppointmentReceiptPdf(String portalToken, String rawSessionToken, UUID appointmentId) {
+        ReceiptResponse receipt = getAppointmentReceipt(portalToken, rawSessionToken, appointmentId);
+        return receiptService.generatePdfInternal(receipt);
     }
 
     @Transactional

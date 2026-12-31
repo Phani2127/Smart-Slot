@@ -10,6 +10,7 @@ import {
   Menu,
   MessageSquareText,
   Briefcase,
+  Receipt,
   Store,
   User,
   Users,
@@ -33,6 +34,7 @@ const OWNER_NAV = [
   { to: '/owner/employees', label: 'Staff', icon: Users },
   { to: '/owner/availability', label: 'Availability', icon: Clock },
   { to: '/owner/appointments', label: 'Appointments', icon: CalendarCheck2 },
+  { to: '/owner/receipts', label: 'Receipts', icon: Receipt },
   { to: '/owner/reviews', label: 'Reviews', icon: MessageSquareText },
   { to: '/owner/profile', label: 'Profile', icon: User },
 ];

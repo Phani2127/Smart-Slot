@@ -243,10 +243,27 @@ cd d:\NestJs\smartslot\frontend
 npm run build
 ```
 
+## 9. Recent Architecture Additions (V9–V17)
+
+| Feature | Migration | Key Design Choices |
+|---|---|---|
+| **Spring AI RAG Chatbot** | `V9` | `pgvector` HNSW cosine index (768-dim) over `USER_HELP_GUIDE.md`; authenticated-only `POST /api/chat` & SSE `/api/chat/stream`; role-specific starter prompts |
+| **Favourites & Reminders** | `V10`, `V11` | Unique `(user_id, shop_id)` favourites; scheduled day-of & 30-min-before reminder tracking |
+| **Multi-Service Booking** | `V12` | `appointment_services` snapshot table; dynamic slot engine sums selected durations and checks single employee eligible for all services |
+| **AI Admin Dashboard & Toggle** | `V13` | `platform_settings` DB toggle; read-only `TransactionTemplate` in `AdminAiInsightsService` releases DB connections before Gemini calls; rule-based fallback |
+| **HttpOnly Cookie Auth & Instant Revocation** | `V14` | Access JWT embeds `sid` (`refresh_tokens.id`); `JwtAuthenticationFilter` verifies session is active & unrevoked so single-device / global sign-out applies immediately + closes SSE streams |
+| **Shop QR Self Check-In** | `V15` | Permanent 32-char `shops.check_in_token`, `appointments.checked_in_at`, `CUSTOMER_CHECKED_IN` SSE notification |
+| **Passwordless Staff Portal (OTP)** | `V16` | Unique `employees.portal_token` (hidden publicly); SHA-256 hashed 6-digit OTP emailed to **both** employee (if set) and shop owner; 12h scoped `HttpOnly` cookie (`Path=/api/staff`) |
+| **Digital Receipts & Payments** | `V17` | `receipts`, `receipt_items`, `receipt_payments`; zero-dependency pure Java 21 PDF 1.4 generator (`ReceiptPdfGenerator`); staff dual completion (`complete` drafts for owner vs `complete-and-bill`); Admin & Owner billing flows; public `/receipt/:shareToken` |
+| **Real-Time SSE Hardening** | — | Single shared SSE emitter per tab, 20s `: keepalive` heartbeat, `DispatcherType.ASYNC` permitted, `Cache-Control: no-cache, no-transform` |
+
+---
+
 ### Handy DBeaver Queries
 ```sql
 SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;
 SELECT id, email, full_name, role, is_blocked FROM users ORDER BY created_at DESC;
 SELECT id, name, area, approval_status, avg_rating, review_count, ST_AsText(location) FROM shops;
 SELECT booking_reference, status, booking_source, start_time, end_time, price_snapshot FROM appointments ORDER BY start_time DESC;
+SELECT receipt_number, payment_status, subtotal, discount_amount, additional_charges_total, total_amount, amount_paid, balance_due FROM receipts ORDER BY created_at DESC;
 ```

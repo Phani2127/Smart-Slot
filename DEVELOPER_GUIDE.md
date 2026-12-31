@@ -157,17 +157,22 @@ Two customers clicking the exact same slot at the same millisecond **cannot** bo
 | `appointment` | Online/walk-in booking, cancel, reschedule, audit log | `AppointmentService`, `CustomerAppointmentController`, `OwnerAppointmentController` |
 | `review` | 1 review per completed booking + owner reply | `ReviewService`, `PublicReviewController`, `CustomerReviewController` |
 | `complaint` | Customer reports & admin resolution | `ComplaintService`, `CustomerComplaintController` |
-| `notification` | In-app feed + async post-commit email dispatch | `NotificationService`, `NotificationEmailListener` |
-| `admin` | Dashboard KPIs, approvals, user block, moderation | `AdminController`, `AdminService` |
+| `notification` | In-app feed, SSE streaming, reminders & post-commit email | `NotificationService`, `NotificationSseService`, `NotificationEmailListener`, `AppointmentReminderService` |
+| `favourite` | Customer favourite shops CRUD | `FavouriteShopController`, `FavouriteShopService` |
+| `checkin` | Permanent shop QR self check-in | `CheckInController`, `CheckInService` |
+| `staffportal` | Passwordless OTP employee queue & dual completion | `StaffPortalController`, `StaffPortalService`, `StaffOtpEmailService` |
+| `receipt` | Digital receipts, discounts, charges, payments & PDF 1.4 | `OwnerReceiptController`, `CustomerReceiptController`, `PublicReceiptController`, `ReceiptService`, `ReceiptPdfGenerator` |
+| `chatbot` | Spring AI + Gemini + pgvector RAG help assistant | `ChatbotController`, `ChatbotService`, `DocumentIndexer` |
+| `admin` | AI dashboard insights/brief/ask, settings, approvals, admin billing | `AdminController`, `AdminBillingController`, `AdminAiInsightsService`, `AdminSettingsService`, `AdminService` |
 
 ### Frontend (`frontend/src/`)
 | Folder | Responsibility |
 |---|---|
 | `app/` | Redux Toolkit store (`store.js`) |
-| `api/` | Axios client (`axiosInstance.js`) + one module per backend resource |
-| `features/` | Redux slices (`auth`, `shops`, `appointments`, `notifications`) |
-| `components/` | Reusable UI (`common/`), RHF inputs (`forms/` including `LocationPickerMap`), layouts (`layout/`), `shop/` (`NearbyMapView`), `appointment/` modals |
-| `pages/` | Lazy-loaded pages grouped by role: `auth/`, `customer/`, `owner/`, `admin/` |
+| `api/` | Axios client (`axiosInstance.js`), `apiHelper.js` + one module per backend resource (`receiptApi`, `staffPortalApi`, `checkInApi`, etc.) |
+| `features/` | Redux slices (`auth`, `shops`, `appointments`, `notifications`, `favourites`) |
+| `components/` | Reusable UI (`common/` incl. `ChatWidget`, `ThemeContext`), RHF inputs (`forms/`), layouts (`layout/` incl. `NotificationBell`), `shop/` (`NearbyMapView`, `ShopQrModal`, `StaffPortalLinkModal`), `receipt/` (`BillGeneratorModal`, `ReceiptViewModal`), `appointment/` modals |
+| `pages/` | Lazy-loaded pages grouped by role: `auth/`, `customer/` (incl. `CheckInPage`), `owner/` (incl. `OwnerReceiptsPage`), `staff/` (`StaffPortalPage`), `admin/` (incl. `AdminSettingsPage`, `AdminShopDetailPage`), `common/` (`HelpGuidePage`, `PublicReceiptPage`) |
 | `routes/` | `AppRoutes.jsx` & `ProtectedRoute.jsx` |
 | `hooks/` & `utils/` | `useGeolocation`, `useDebounce`, currency/date/status/error helpers |
 
@@ -176,8 +181,8 @@ Two customers clicking the exact same slot at the same millisecond **cannot** bo
 ## 5. Trace a Real Request: Clicking "Confirm Appointment"
 
 1. **`ShopDetailPage.jsx`** sends `POST /api/appointments` via `appointmentApi.js`.
-2. **`axiosInstance.js`** attaches `Authorization: Bearer <accessToken>` (if expired, silently calls `/api/auth/refresh`, updates Redux state, and retries).
-3. **`JwtAuthenticationFilter`** validates signature/expiry, reloads the `User` row from PostgreSQL, and populates `SecurityContext`.
+2. **`axiosInstance.js`** sends credentials (`withCredentials: true`) so the browser automatically attaches the `HttpOnly` access cookie (if expired, silently calls `/api/auth/refresh` and retries).
+3. **`JwtAuthenticationFilter`** validates the cookie JWT signature, expiry, and active session ID (`sid` in `refresh_tokens`), reloads the `User` row from PostgreSQL, and populates `SecurityContext`.
 4. **`SecurityConfig`** verifies role `CUSTOMER`.
 5. **`CustomerAppointmentController`** validates request fields via Bean Validation (`@Valid`) and delegates to `AppointmentService.bookOnline(...)`.
 6. **`AppointmentService`** runs inside `@Transactional`:
@@ -195,7 +200,11 @@ Two customers clicking the exact same slot at the same millisecond **cannot** bo
 
 | Goal | File(s) to Open |
 |---|---|
-| Add/change a DB column or index | Add a **new** Flyway file `V8__*.sql` in `backend/src/main/resources/db/migration/` (never edit applied V1–V7!) + update matching JPA entity |
+| Add/change a DB column or index | Add a **new** Flyway file `V18__*.sql` in `backend/src/main/resources/db/migration/` (never edit applied V1–V17!) + update matching JPA entity |
+| Change receipt PDF layout or fields | `ReceiptPdfGenerator.java` + `ReceiptPdfGeneratorTest.java` |
+| Change employee OTP expiry or session TTL | `StaffPortalService.java` (`OTP_TTL_MINUTES`, `SESSION_TTL_HOURS`) |
+| Change AI Admin Dashboard toggle/metrics | `AdminSettingsService.java`, `AdminAiInsightsService.java` (see `AI_ADMIN_DASHBOARD_GUIDE.md`) |
+| Change RAG chatbot content | Update `USER_HELP_GUIDE.md` and re-index `vector_store` |
 | Change cancellation cutoff or max reschedules | `Shop.java` (default cutoff) & `AppointmentService.java` (`MAX_RESCHEDULES`) |
 | Change default nearby search radius | `DiscoveryPage.jsx` (`radiusMeters` state) & `ShopService.java` (`DEFAULT_RADIUS_METERS`) |
 | Change slot generation rules | `SlotGeneratorService.java` + `SlotGeneratorServiceTest.java` |
@@ -238,6 +247,7 @@ docker compose up -d postgres mailhog
 ```
 
 ### Helpful Local URLs
+- **`POST /api/chat` fails at startup with `Google GenAI project-id must be set!`:** Ensure `GEMINI_API_KEY` is populated in `d:\NestJs\smartslot\.env`.
 - **Frontend (Dev):** `http://localhost:5173` *(Docker: `http://localhost:3000`)*
 - **Swagger / OpenAPI:** `http://localhost:8080/swagger-ui.html`
 - **Backend Health:** `http://localhost:8080/actuator/health`

@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { CalendarCheck2, Plus, Store } from 'lucide-react';
+import { CalendarCheck2, Plus, Receipt, Store } from 'lucide-react';
 import { selectSelectedOwnerShop } from '../../features/shops/shopsSlice';
 import { ownerApi } from '../../api/ownerApi';
+import { receiptApi } from '../../api/receiptApi';
 import Button from '../../components/common/Button';
 import Badge from '../../components/common/Badge';
 import Modal from '../../components/common/Modal';
@@ -14,6 +15,8 @@ import Pagination from '../../components/common/Pagination';
 import Spinner from '../../components/common/Spinner';
 import FormInput from '../../components/forms/FormInput';
 import FormSelect from '../../components/forms/FormSelect';
+import BillGeneratorModal from '../../components/receipt/BillGeneratorModal';
+import ReceiptViewModal from '../../components/receipt/ReceiptViewModal';
 import { useToast } from '../../components/common/ToastContext';
 import { getAppointmentStatus } from '../../utils/statusStyles';
 import { formatDate, formatTime } from '../../utils/dateTime';
@@ -39,6 +42,11 @@ export default function OwnerAppointmentsPage() {
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [walkInSaving, setWalkInSaving] = useState(false);
   const [walkInError, setWalkInError] = useState(null);
+
+  const [billAppt, setBillAppt] = useState(null);
+  const [billDraft, setBillDraft] = useState(null);
+  const [billSaving, setBillSaving] = useState(false);
+  const [viewReceipt, setViewReceipt] = useState(null);
 
   const {
     register,
@@ -98,6 +106,44 @@ export default function OwnerAppointmentsPage() {
     } catch (err) {
       toast.error(extractErrorMessage(err, 'Failed to update status.'));
     }
+  };
+
+  const openReceiptOrBill = async (appt) => {
+    try {
+      const existing = await receiptApi.getOwnerReceiptByAppointment(appt.id);
+      if (existing && existing.paymentStatus !== 'PENDING_BILL') {
+        setViewReceipt(existing);
+      } else {
+        setBillDraft(existing || null);
+        setBillAppt(appt);
+      }
+    } catch (err) {
+      toast.error(extractErrorMessage(err, 'Could not load receipt details.'));
+    }
+  };
+
+  const handleIssueBill = async (payload) => {
+    if (!billAppt) return;
+    setBillSaving(true);
+    try {
+      const issued = await receiptApi.issueOwnerReceipt(billAppt.id, payload);
+      toast.success(`Receipt ${issued.receiptNumber} generated!`);
+      setBillAppt(null);
+      setBillDraft(null);
+      setViewReceipt(issued);
+    } finally {
+      setBillSaving(false);
+    }
+  };
+
+  const handleRecordPayment = async (receiptId, payload) => {
+    const updated = await receiptApi.recordPayment(receiptId, payload);
+    setViewReceipt(updated);
+  };
+
+  const handleShareReceipt = async (receipt) => {
+    const updated = await receiptApi.shareReceipt(receipt.id);
+    setViewReceipt(updated);
   };
 
   const onCreateWalkIn = async (values) => {
@@ -299,6 +345,15 @@ export default function OwnerAppointmentsPage() {
                                 Cancel
                               </Button>
                             </div>
+                          ) : a.status === 'COMPLETED' ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              icon={Receipt}
+                              onClick={() => openReceiptOrBill(a)}
+                            >
+                              Bill / Receipt
+                            </Button>
                           ) : (
                             <span className="text-xs text-slate-400">—</span>
                           )}
@@ -388,6 +443,31 @@ export default function OwnerAppointmentsPage() {
           />
         </form>
       </Modal>
+
+      <BillGeneratorModal
+        isOpen={Boolean(billAppt)}
+        onClose={() => {
+          setBillAppt(null);
+          setBillDraft(null);
+        }}
+        appointment={billAppt}
+        existingReceipt={billDraft}
+        onSubmit={handleIssueBill}
+        submitting={billSaving}
+        title="Generate Digital Receipt"
+        submitLabel="Generate & Share Receipt"
+      />
+
+      <ReceiptViewModal
+        isOpen={Boolean(viewReceipt)}
+        onClose={() => setViewReceipt(null)}
+        receipt={viewReceipt}
+        allowPayment
+        allowShare
+        onRecordPayment={handleRecordPayment}
+        onShare={handleShareReceipt}
+        onDownloadPdf={(r) => receiptApi.downloadOwnerPdf(r.id, r.receiptNumber)}
+      />
     </div>
   );
 }

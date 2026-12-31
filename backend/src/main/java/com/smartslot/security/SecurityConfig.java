@@ -71,8 +71,8 @@ public class SecurityConfig {
                         // Public Swagger / OpenAPI & health probe
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/info").permitAll()
-                        // Public read-only discovery endpoints, served images, QR shop preview, & chatbot health status
-                        .requestMatchers(HttpMethod.GET, "/api/categories/**", "/api/shops/**", "/api/files/**", "/api/chat/status", "/api/check-in/*").permitAll()
+                        // Public read-only discovery endpoints, served images, QR shop preview, shared receipts, & chatbot health status
+                        .requestMatchers(HttpMethod.GET, "/api/categories/**", "/api/shops/**", "/api/files/**", "/api/chat/status", "/api/check-in/*", "/api/receipts/public/**").permitAll()
                         // Customer self check-in endpoints
                         .requestMatchers("/api/check-in/*/appointments", "/api/check-in/*/confirm").hasRole("CUSTOMER")
                         // Staff portal uses its own OTP-verified HttpOnly cookie (smartslot_staff_token)

@@ -24,6 +24,7 @@ const NotificationsPage = lazy(() => import('../pages/customer/NotificationsPage
 const HelpGuidePage = lazy(() => import('../pages/common/HelpGuidePage'));
 const CheckInPage = lazy(() => import('../pages/customer/CheckInPage'));
 const StaffPortalPage = lazy(() => import('../pages/staff/StaffPortalPage'));
+const PublicReceiptPage = lazy(() => import('../pages/common/PublicReceiptPage'));
 
 // Lazy-loaded Owner pages
 const OwnerDashboardPage = lazy(() => import('../pages/owner/OwnerDashboardPage'));
@@ -32,6 +33,7 @@ const OwnerServicesPage = lazy(() => import('../pages/owner/OwnerServicesPage'))
 const OwnerEmployeesPage = lazy(() => import('../pages/owner/OwnerEmployeesPage'));
 const OwnerAvailabilityPage = lazy(() => import('../pages/owner/OwnerAvailabilityPage'));
 const OwnerAppointmentsPage = lazy(() => import('../pages/owner/OwnerAppointmentsPage'));
+const OwnerReceiptsPage = lazy(() => import('../pages/owner/OwnerReceiptsPage'));
 const OwnerReviewsPage = lazy(() => import('../pages/owner/OwnerReviewsPage'));
 
 // Lazy-loaded Admin pages
@@ -62,6 +64,7 @@ export default function AppRoutes() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/staff/:token" element={<StaffPortalPage />} />
+        <Route path="/receipt/:shareToken" element={<PublicReceiptPage />} />
 
         {/* Public & Customer Layout Routes */}
         <Route element={<PublicCustomerLayout />}>
@@ -118,6 +121,7 @@ export default function AppRoutes() {
           <Route path="employees" element={<OwnerEmployeesPage />} />
           <Route path="availability" element={<OwnerAvailabilityPage />} />
           <Route path="appointments" element={<OwnerAppointmentsPage />} />
+          <Route path="receipts" element={<OwnerReceiptsPage />} />
           <Route path="reviews" element={<OwnerReviewsPage />} />
           <Route path="profile" element={<ProfilePage />} />
           <Route path="notifications" element={<NotificationsPage />} />

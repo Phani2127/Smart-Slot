@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, Clock, FileWarning, RotateCcw, Star, User, XCircle } from 'lucide-react';
+import { Calendar, Clock, FileWarning, Receipt, RotateCcw, Star, User, XCircle } from 'lucide-react';
 import Badge from '../common/Badge';
 import Button from '../common/Button';
 import { getAppointmentStatus } from '../../utils/statusStyles';
@@ -11,6 +11,7 @@ export default function AppointmentCard({
   onCancel,
   onReschedule,
   onReview,
+  onReceipt,
   onComplaint,
 }) {
   const statusInfo = getAppointmentStatus(appointment.status);
@@ -109,6 +110,16 @@ export default function AppointmentCard({
             onClick={() => onReview(appointment)}
           >
             Leave Review
+          </Button>
+        )}
+        {appointment.status === 'COMPLETED' && onReceipt && (
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Receipt}
+            onClick={() => onReceipt(appointment)}
+          >
+            View Receipt
           </Button>
         )}
         {onComplaint && appointment.status !== 'CANCELLED' && (
