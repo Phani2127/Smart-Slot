@@ -4,6 +4,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smartslot.config.AppProperties;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -15,6 +19,9 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 
 class SecurityHardeningTest {
 
@@ -90,5 +97,28 @@ class SecurityHardeningTest {
         MockHttpServletResponse noOriginRes = new MockHttpServletResponse();
         filter.doFilter(noOrigin, noOriginRes, new MockFilterChain());
         assertEquals(403, noOriginRes.getStatus());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void redisRateLimitStoreUsesSharedLuaResultAndFallsBackWhenRedisIsDown() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-31T12:00:00Z"), ZoneOffset.UTC);
+        StringRedisTemplate redisTemplate = Mockito.mock(StringRedisTemplate.class);
+        RedisRateLimitStore store = new RedisRateLimitStore(redisTemplate, clock);
+
+        // Simulated shared counter from Redis (instance B sees count=11 from instance A)
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("smartslot:rl:auth-login|10.0.0.9")), eq("60000")))
+                .thenReturn(List.of(11L, 42_000L));
+
+        RateLimitStore.CounterResult shared = store.increment("auth-login|10.0.0.9", 60_000L);
+        assertEquals(11L, shared.count());
+        assertEquals(42_000L, shared.retryAfterMs());
+
+        // Simulated Redis outage -> fails over smoothly to local in-memory counter (no 500 error)
+        when(redisTemplate.execute(any(RedisScript.class), eq(List.of("smartslot:rl:auth-login|10.0.0.8")), eq("60000")))
+                .thenThrow(new RedisConnectionFailureException("Redis down"));
+
+        assertEquals(1L, store.increment("auth-login|10.0.0.8", 60_000L).count());
+        assertEquals(2L, store.increment("auth-login|10.0.0.8", 60_000L).count());
     }
 }

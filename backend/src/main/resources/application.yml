@@ -58,6 +58,13 @@ spring:
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 500ms
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
     properties:
@@ -126,3 +133,6 @@ app:
     enabled: ${CHATBOT_ENABLED:false}
     doc-path: ${CHATBOT_DOC_PATH:../USER_HELP_GUIDE.md}
     memory-max-messages: ${CHATBOT_MEMORY_MAX_MESSAGES:16}
+  rate-limit:
+    # 'memory' for single-instance local dev, 'redis' for shared counters across multiple backend instances
+    store: ${RATE_LIMIT_STORE:memory}

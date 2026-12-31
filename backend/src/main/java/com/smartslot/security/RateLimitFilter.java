@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
@@ -14,19 +15,14 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.util.Iterator;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Lightweight, dependency-free fixed-window rate limiter protecting auth, staff OTP,
- * chatbot, and public token endpoints from brute-force and spam attacks.
+ * Lightweight fixed-window rate limiter protecting auth, staff OTP, chatbot, and public
+ * token endpoints from brute-force and spam attacks.
  *
- * <p>Uses {@code request.getRemoteAddr()} rather than raw {@code X-Forwarded-For} headers
- * so clients cannot spoof their IP to bypass limits. In production behind a trusted reverse
- * proxy (Nginx / Cloudflare), enable {@code server.forward-headers-strategy=native} and
- * configure trusted proxy CIDRs so {@code getRemoteAddr()} resolves the verified client IP.
+ * <p>Delegates counting to {@link RateLimitStore}: uses JVM memory by default
+ * ({@code app.rate-limit.store=memory}) or shared Redis ({@code app.rate-limit.store=redis})
+ * when running multiple backend instances behind a load balancer.
  */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
@@ -34,25 +30,18 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private record Rule(String bucket, int maxRequests, long windowMillis) {
     }
 
-    private static final class WindowCounter {
-        volatile long windowStartMs;
-        final AtomicInteger count = new AtomicInteger(0);
+    private final RateLimitStore store;
+    private final ObjectMapper objectMapper;
 
-        WindowCounter(long windowStartMs) {
-            this.windowStartMs = windowStartMs;
-        }
+    @Autowired
+    public RateLimitFilter(RateLimitStore store, ObjectMapper objectMapper) {
+        this.store = store;
+        this.objectMapper = objectMapper;
     }
 
-    private static final int CLEANUP_THRESHOLD = 2000;
-    private static final long STALE_AFTER_MS = 5 * 60 * 1000L;
-
-    private final ConcurrentHashMap<String, WindowCounter> counters = new ConcurrentHashMap<>();
-    private final ObjectMapper objectMapper;
-    private final Clock clock;
-
+    /** Convenience constructor for unit tests using in-memory storage. */
     public RateLimitFilter(ObjectMapper objectMapper, Clock clock) {
-        this.objectMapper = objectMapper;
-        this.clock = clock;
+        this(new InMemoryRateLimitStore(clock), objectMapper);
     }
 
     @Override
@@ -65,32 +54,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        long now = clock.instant().toEpochMilli();
-        if (counters.size() > CLEANUP_THRESHOLD) {
-            cleanupStale(now);
-        }
+        String key = rule.bucket() + "|" + resolveClientKey(request);
+        RateLimitStore.CounterResult result = store.increment(key, rule.windowMillis());
 
-        String clientKey = resolveClientKey(request);
-        String mapKey = rule.bucket() + "|" + clientKey;
-
-        WindowCounter counter = counters.compute(mapKey, (k, existing) -> {
-            if (existing == null || (now - existing.windowStartMs) >= rule.windowMillis()) {
-                WindowCounter fresh = new WindowCounter(now);
-                fresh.count.set(1);
-                return fresh;
-            }
-            existing.count.incrementAndGet();
-            return existing;
-        });
-
-        int current = counter.count.get();
-        int remaining = Math.max(0, rule.maxRequests() - current);
+        long remaining = Math.max(0L, rule.maxRequests() - result.count());
         response.setHeader("X-RateLimit-Limit", String.valueOf(rule.maxRequests()));
         response.setHeader("X-RateLimit-Remaining", String.valueOf(remaining));
 
-        if (current > rule.maxRequests()) {
-            long retryAfterSeconds = Math.max(1L,
-                    (rule.windowMillis() - (now - counter.windowStartMs) + 999L) / 1000L);
+        if (result.count() > rule.maxRequests()) {
+            long retryAfterSeconds = Math.max(1L, (result.retryAfterMs() + 999L) / 1000L);
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", String.valueOf(retryAfterSeconds));
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -136,18 +108,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return (ip == null || ip.isBlank()) ? "unknown" : ip.trim();
     }
 
-    private void cleanupStale(long now) {
-        Iterator<Map.Entry<String, WindowCounter>> it = counters.entrySet().iterator();
-        while (it.hasNext()) {
-            Map.Entry<String, WindowCounter> entry = it.next();
-            if ((now - entry.getValue().windowStartMs) > STALE_AFTER_MS) {
-                it.remove();
-            }
-        }
-    }
-
-    /** Clears in-memory counters (useful for isolated tests). */
+    /** Clears counters (useful for isolated tests). */
     public void reset() {
-        counters.clear();
+        store.reset();
     }
 }
