@@ -168,6 +168,7 @@ public class Receipt {
     public UUID getId() { return id; }
     public String getReceiptNumber() { return receiptNumber; }
     public String getShareToken() { return shareToken; }
+    public void setShareToken(String shareToken) { this.shareToken = shareToken; }
     public Appointment getAppointment() { return appointment; }
     public Shop getShop() { return shop; }
     public Employee getEmployee() { return employee; }

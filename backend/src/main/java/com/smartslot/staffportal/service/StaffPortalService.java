@@ -9,6 +9,7 @@ import com.smartslot.appointment.repository.AppointmentRepository;
 import com.smartslot.appointment.repository.AppointmentServiceItemRepository;
 import com.smartslot.appointment.repository.AppointmentStatusHistoryRepository;
 import com.smartslot.appointment.service.AppointmentService;
+import com.smartslot.common.util.DevOtpHelper;
 import com.smartslot.common.util.TokenHashUtil;
 import com.smartslot.employee.entity.Employee;
 import com.smartslot.employee.repository.EmployeeRepository;
@@ -66,6 +67,7 @@ public class StaffPortalService {
     private final NotificationService notificationService;
     private final ReceiptService receiptService;
     private final StaffOtpEmailService otpEmailService;
+    private final DevOtpHelper devOtpHelper;
     private final Clock clock;
 
     public StaffPortalService(EmployeeRepository employeeRepository,
@@ -78,6 +80,7 @@ public class StaffPortalService {
                               NotificationService notificationService,
                               ReceiptService receiptService,
                               StaffOtpEmailService otpEmailService,
+                              DevOtpHelper devOtpHelper,
                               Clock clock) {
         this.employeeRepository = employeeRepository;
         this.otpRepository = otpRepository;
@@ -89,6 +92,7 @@ public class StaffPortalService {
         this.notificationService = notificationService;
         this.receiptService = receiptService;
         this.otpEmailService = otpEmailService;
+        this.devOtpHelper = devOtpHelper;
         this.clock = clock;
     }
 
@@ -109,8 +113,8 @@ public class StaffPortalService {
                 shop.getArea(),
                 shop.getCity(),
                 hasEmpEmail,
-                hasEmpEmail ? StaffOtpEmailService.maskEmail(emp.getEmail()) : null,
-                StaffOtpEmailService.maskEmail(ownerEmail),
+                authenticated && hasEmpEmail ? StaffOtpEmailService.maskEmail(emp.getEmail()) : null,
+                authenticated ? StaffOtpEmailService.maskEmail(ownerEmail) : null,
                 authenticated
         );
     }
@@ -159,7 +163,8 @@ public class StaffPortalService {
         return new StaffOtpSendResponse(
                 "OTP sent to " + String.join(" and ", sentMasked) + ".",
                 sentMasked,
-                OTP_TTL_MINUTES
+                OTP_TTL_MINUTES,
+                devOtpHelper.exposeIfAllowed(otpCode)
         );
     }
 

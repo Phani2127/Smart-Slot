@@ -326,6 +326,9 @@ public class ShopService {
                 .stream()
                 .map(i -> new ShopImageResponse(i.getId(), i.getImageUrl(), i.isPrimary(), i.getSortOrder()))
                 .toList();
+        String checkInToken = s.getApprovalStatus() == ApprovalStatus.APPROVED
+                ? s.getCheckInToken()
+                : null;
         return new ShopDetailResponse(
                 s.getId(), s.getOwner().getId(), s.getOwner().getFullName(),
                 s.getCategory().getId(), s.getCategory().getName(),
@@ -335,7 +338,7 @@ public class ShopService {
                 s.getSlotIntervalMinutes(), s.getMinBookingLeadMinutes(),
                 s.getMaxAdvanceBookingDays(), s.getCancellationCutoffMinutes(),
                 s.getApprovalStatus(), s.getRejectionReason(), s.isActive(),
-                s.getAvgRating(), s.getReviewCount(), s.getCheckInToken(), images, s.getCreatedAt()
+                s.getAvgRating(), s.getReviewCount(), checkInToken, images, s.getCreatedAt()
         );
     }
 

@@ -91,6 +91,8 @@ export default function OwnerDashboardPage() {
   const activeEmployeesCount = employees.filter((e) => e.active !== false).length;
   const approval = getApprovalStatus(activeShop.approvalStatus);
 
+  const isApproved = activeShop.approvalStatus === 'APPROVED';
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -104,9 +106,11 @@ export default function OwnerDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" icon={QrCode} onClick={() => setQrOpen(true)}>
-            Check-In QR
-          </Button>
+          {isApproved && (
+            <Button variant="secondary" icon={QrCode} onClick={() => setQrOpen(true)}>
+              Check-In QR
+            </Button>
+          )}
           <Link to="/owner/availability" className="btn-secondary">
             <Clock className="h-4 w-4" /> Hours &amp; Breaks
           </Link>
@@ -254,11 +258,13 @@ export default function OwnerDashboardPage() {
         )}
       </div>
 
-      <ShopQrModal
-        isOpen={qrOpen}
-        onClose={() => setQrOpen(false)}
-        shop={activeShop}
-      />
+      {isApproved && (
+        <ShopQrModal
+          isOpen={qrOpen}
+          onClose={() => setQrOpen(false)}
+          shop={activeShop}
+        />
+      )}
     </div>
   );
 }

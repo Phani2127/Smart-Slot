@@ -55,7 +55,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(@NonNull HttpServletRequest request,
                                     @NonNull HttpServletResponse response,
                                     @NonNull FilterChain filterChain) throws ServletException, IOException {
-        String token = resolveToken(request);
+        var cookieToken = authCookieService.extractAccessToken(request);
+        boolean fromCookie = cookieToken.isPresent();
+        String token = cookieToken.orElseGet(() -> {
+            String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+            if (header != null && header.startsWith(BEARER_PREFIX)) {
+                return header.substring(BEARER_PREFIX.length()).trim();
+            }
+            return null;
+        });
         if (token == null || token.isEmpty() || SecurityContextHolder.getContext().getAuthentication() != null) {
             filterChain.doFilter(request, response);
             return;
@@ -65,7 +73,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             Claims claims = jwtService.parseAndValidate(token);
             UUID userId = UUID.fromString(claims.getSubject());
             UUID sessionId = jwtService.extractSessionId(claims);
-            // Enforce instant revocation for "Sign out of all devices" and single-device revoke
+            // Browser cookie JWTs MUST carry a valid active session ID (sid) so revocation cannot be bypassed
+            if (fromCookie && sessionId == null) {
+                log.debug("Rejected cookie JWT missing required sid claim (user {})", userId);
+                SecurityContextHolder.clearContext();
+                filterChain.doFilter(request, response);
+                return;
+            }
             if (sessionId != null && !refreshTokenRepository.existsByIdAndRevokedAtIsNullAndExpiresAtAfter(
                     sessionId, clock.instant())) {
                 log.debug("Rejected JWT for revoked/expired session {} (user {})", sessionId, userId);
@@ -91,16 +105,5 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
-    }
-
-    private String resolveToken(HttpServletRequest request) {
-        return authCookieService.extractAccessToken(request)
-                .orElseGet(() -> {
-                    String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-                    if (header != null && header.startsWith(BEARER_PREFIX)) {
-                        return header.substring(BEARER_PREFIX.length()).trim();
-                    }
-                    return null;
-                });
     }
 }

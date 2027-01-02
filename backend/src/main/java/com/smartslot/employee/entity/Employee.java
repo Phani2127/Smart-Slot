@@ -59,7 +59,7 @@ public class Employee extends BaseEntity {
     }
 
     public static String generatePortalToken() {
-        return java.util.UUID.randomUUID().toString().replace("-", "");
+        return com.smartslot.common.util.TokenHashUtil.generateOpaqueToken(24);
     }
 
     public Shop getShop() { return shop; }

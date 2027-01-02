@@ -7,6 +7,7 @@ import com.smartslot.admin.dto.AdminDashboardResponse;
 import com.smartslot.admin.dto.AdminInsightsResponse;
 import com.smartslot.admin.dto.AdminSettingsResponse;
 import com.smartslot.admin.dto.AdminShopInspectionResponse;
+import com.smartslot.admin.dto.AdminShopVerificationResponse;
 import com.smartslot.admin.dto.BlockUserRequest;
 import com.smartslot.admin.dto.RejectShopRequest;
 import com.smartslot.admin.dto.ShopStatusRequest;
@@ -14,6 +15,7 @@ import com.smartslot.admin.dto.UpdateAdminSettingsRequest;
 import com.smartslot.admin.service.AdminAiInsightsService;
 import com.smartslot.admin.service.AdminService;
 import com.smartslot.admin.service.AdminSettingsService;
+import com.smartslot.admin.service.AdminShopVerificationService;
 import com.smartslot.appointment.dto.AppointmentResponse;
 import com.smartslot.appointment.entity.AppointmentStatus;
 import com.smartslot.category.dto.CategoryRequest;
@@ -59,13 +61,16 @@ public class AdminController {
     private final AdminService adminService;
     private final AdminAiInsightsService aiInsightsService;
     private final AdminSettingsService settingsService;
+    private final AdminShopVerificationService verificationService;
 
     public AdminController(AdminService adminService,
                            AdminAiInsightsService aiInsightsService,
-                           AdminSettingsService settingsService) {
+                           AdminSettingsService settingsService,
+                           AdminShopVerificationService verificationService) {
         this.adminService = adminService;
         this.aiInsightsService = aiInsightsService;
         this.settingsService = settingsService;
+        this.verificationService = verificationService;
     }
 
     @GetMapping("/settings")
@@ -127,6 +132,13 @@ public class AdminController {
     public AdminShopInspectionResponse getShopDetail(@AuthenticationPrincipal UserPrincipal principal,
                                                      @PathVariable UUID id) {
         return adminService.getShopInspection(principal, id);
+    }
+
+    @PostMapping("/shops/{id}/ai-verify")
+    @Operation(summary = "Run AI Shop Verification Assistant (extracts info, flags missing fields & inconsistencies, summarizes for admin)")
+    public AdminShopVerificationResponse verifyShopWithAi(@AuthenticationPrincipal UserPrincipal principal,
+                                                          @PathVariable UUID id) {
+        return verificationService.verifyShop(principal, id);
     }
 
     @PutMapping("/shops/{id}/approve")

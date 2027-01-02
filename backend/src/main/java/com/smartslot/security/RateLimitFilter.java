@@ -84,6 +84,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("POST".equalsIgnoreCase(method)) {
             if (uri.equals("/api/auth/login")) return new Rule("auth-login", 10, 60_000L);
             if (uri.equals("/api/auth/register")) return new Rule("auth-register", 5, 60_000L);
+            if (uri.equals("/api/auth/verify-email")) return new Rule("auth-verify-email", 10, 60_000L);
+            if (uri.equals("/api/auth/resend-verification-otp")) return new Rule("auth-resend-verify", 3, 60_000L);
             if (uri.equals("/api/auth/forgot-password")) return new Rule("auth-forgot", 5, 60_000L);
             if (uri.equals("/api/auth/reset-password")) return new Rule("auth-reset", 5, 60_000L);
             if (uri.startsWith("/api/staff/") && uri.endsWith("/otp/send")) {

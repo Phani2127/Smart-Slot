@@ -92,6 +92,13 @@ public class OwnerReceiptController {
         return receiptService.shareForOwner(owner, receiptId);
     }
 
+    @PostMapping("/{receiptId}/regenerate-share-link")
+    @Operation(summary = "Regenerate the public share token for a receipt (revokes any previously shared link)")
+    public ReceiptResponse regenerateShareLink(@AuthenticationPrincipal UserPrincipal owner,
+                                               @PathVariable UUID receiptId) {
+        return receiptService.regenerateShareTokenForOwner(owner, receiptId);
+    }
+
     @GetMapping("/{receiptId}/pdf")
     @Operation(summary = "Download digital receipt as a PDF file")
     public ResponseEntity<byte[]> downloadPdf(@AuthenticationPrincipal UserPrincipal owner, @PathVariable UUID receiptId) {

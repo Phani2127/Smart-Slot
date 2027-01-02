@@ -4,7 +4,11 @@ import com.smartslot.config.AppProperties;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpMethod;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -18,6 +22,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -29,6 +34,8 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final RateLimitFilter rateLimitFilter;
     private final OriginCsrfGuardFilter originCsrfGuardFilter;
@@ -36,6 +43,7 @@ public class SecurityConfig {
     private final RestAuthenticationEntryPoint authenticationEntryPoint;
     private final RestAccessDeniedHandler accessDeniedHandler;
     private final AppProperties properties;
+    private final Environment environment;
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
                           RateLimitFilter rateLimitFilter,
@@ -43,7 +51,8 @@ public class SecurityConfig {
                           CustomUserDetailsService userDetailsService,
                           RestAuthenticationEntryPoint authenticationEntryPoint,
                           RestAccessDeniedHandler accessDeniedHandler,
-                          AppProperties properties) {
+                          AppProperties properties,
+                          Environment environment) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.rateLimitFilter = rateLimitFilter;
         this.originCsrfGuardFilter = originCsrfGuardFilter;
@@ -51,6 +60,7 @@ public class SecurityConfig {
         this.authenticationEntryPoint = authenticationEntryPoint;
         this.accessDeniedHandler = accessDeniedHandler;
         this.properties = properties;
+        this.environment = environment;
     }
 
     @Bean
@@ -59,6 +69,15 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .headers(headers -> headers
+                        .contentTypeOptions(opt -> {})
+                        .frameOptions(frame -> frame.deny())
+                        .referrerPolicy(ref -> ref.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .httpStrictTransportSecurity(hsts -> hsts
+                                .includeSubDomains(true)
+                                .maxAgeInSeconds(31_536_000L))
+                        .permissionsPolicyHeader(perm -> perm.policy("geolocation=(self), camera=(self), microphone=()"))
+                        .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'self'; frame-ancestors 'none'")))
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
@@ -92,7 +111,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/appointments/**").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/reviews/**").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.POST, "/api/complaints/**").hasRole("CUSTOMER")
-                        .requestMatchers("/api/auth/logout-all", "/api/auth/sessions/**", "/api/users/**", "/api/notifications/**").authenticated()
+                        .requestMatchers("/api/auth/logout-all", "/api/auth/sessions/**", "/api/auth/verify-email", "/api/auth/resend-verification-otp", "/api/users/**", "/api/notifications/**").authenticated()
                         .anyRequest().authenticated())
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(originCsrfGuardFilter, UsernamePasswordAuthenticationFilter.class)
@@ -122,8 +141,19 @@ public class SecurityConfig {
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
         List<String> origins = properties.cors() != null ? properties.cors().allowedOrigins() : List.of();
-        // setAllowedOriginPatterns supports exact origins plus wildcards (e.g. https://*.trycloudflare.com)
-        // while keeping allowCredentials(true).
+        boolean isDevOrTest = environment.acceptsProfiles(Profiles.of("dev", "test"));
+        if (!isDevOrTest) {
+            // Strip wildcard origins outside dev/test so temporary tunnels cannot become trusted credentialed origins in prod
+            origins = origins.stream()
+                    .filter(o -> {
+                        if (o != null && o.contains("*")) {
+                            log.warn("Ignoring wildcard CORS origin pattern '{}' outside dev/test profile", o);
+                            return false;
+                        }
+                        return true;
+                    })
+                    .toList();
+        }
         configuration.setAllowedOriginPatterns(origins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With"));

@@ -36,9 +36,10 @@ export default function ShopQrModal({ isOpen, onClose, shop }) {
 
   if (!shop) return null;
 
+  const isApproved = shop.approvalStatus === 'APPROVED';
   const normalizedBase = normalizeBaseUrl(baseUrl) || normalizeBaseUrl(window.location.origin);
   const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(normalizedBase);
-  const checkInUrl = shop.checkInToken
+  const checkInUrl = isApproved && shop.checkInToken
     ? `${normalizedBase}/check-in/${shop.checkInToken}`
     : '';
 
@@ -174,7 +175,12 @@ export default function ShopQrModal({ isOpen, onClose, shop }) {
         </>
       }
     >
-      {!checkInUrl ? (
+      {!isApproved ? (
+        <p className="py-6 text-center text-sm text-slate-500">
+          Your check-in QR code will be generated and available once an admin approves{' '}
+          <strong>{shop.name}</strong>.
+        </p>
+      ) : !checkInUrl ? (
         <p className="py-6 text-center text-sm text-slate-500">
           QR code is not ready yet. Please refresh your shops list after restarting the backend.
         </p>

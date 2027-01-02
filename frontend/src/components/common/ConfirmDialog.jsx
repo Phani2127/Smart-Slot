@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Modal from './Modal';
 import Button from './Button';
 
@@ -15,8 +15,15 @@ export default function ConfirmDialog({
   inputLabel,
   inputPlaceholder,
   inputRequired = false,
+  initialInputValue = '',
 }) {
-  const [inputValue, setInputValue] = useState('');
+  const [inputValue, setInputValue] = useState(initialInputValue || '');
+
+  useEffect(() => {
+    if (isOpen) {
+      setInputValue(initialInputValue || '');
+    }
+  }, [isOpen, initialInputValue]);
 
   const handleConfirm = async () => {
     if (inputRequired && !inputValue.trim()) return;

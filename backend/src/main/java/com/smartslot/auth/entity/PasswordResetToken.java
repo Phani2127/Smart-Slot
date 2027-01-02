@@ -31,6 +31,12 @@ public class PasswordResetToken {
     @Column(name = "token_hash", nullable = false, unique = true, length = 128)
     private String tokenHash;
 
+    @Column(name = "otp_code_hash", length = 128)
+    private String otpCodeHash;
+
+    @Column(name = "otp_attempts", nullable = false)
+    private int otpAttempts = 0;
+
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
@@ -45,8 +51,14 @@ public class PasswordResetToken {
     }
 
     public PasswordResetToken(User user, String tokenHash, Instant expiresAt, Instant createdAt) {
+        this(user, tokenHash, null, expiresAt, createdAt);
+    }
+
+    public PasswordResetToken(User user, String tokenHash, String otpCodeHash, Instant expiresAt, Instant createdAt) {
         this.user = user;
         this.tokenHash = tokenHash;
+        this.otpCodeHash = otpCodeHash;
+        this.otpAttempts = 0;
         this.expiresAt = expiresAt;
         this.createdAt = createdAt;
     }
@@ -68,6 +80,18 @@ public class PasswordResetToken {
 
     public String getTokenHash() {
         return tokenHash;
+    }
+
+    public String getOtpCodeHash() {
+        return otpCodeHash;
+    }
+
+    public int getOtpAttempts() {
+        return otpAttempts;
+    }
+
+    public void incrementOtpAttempts() {
+        this.otpAttempts += 1;
     }
 
     public Instant getExpiresAt() {

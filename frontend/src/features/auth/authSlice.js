@@ -77,6 +77,12 @@ const authSlice = createSlice({
       if (action.payload?.user) state.user = action.payload.user;
       state.isAuthenticated = Boolean(state.user);
     },
+    setCurrentUser(state, action) {
+      if (action.payload) {
+        state.user = action.payload;
+        state.isAuthenticated = true;
+      }
+    },
     clearAuth(state) {
       state.user = null;
       state.isAuthenticated = false;
@@ -147,8 +153,13 @@ const authSlice = createSlice({
   },
 });
 
-export const { setAuthFromRefresh, clearAuth, clearAuthError, finishInitializing } =
-  authSlice.actions;
+export const {
+  setAuthFromRefresh,
+  setCurrentUser,
+  clearAuth,
+  clearAuthError,
+  finishInitializing,
+} = authSlice.actions;
 
 export const selectAuth = (state) => state.auth;
 export const selectCurrentUser = (state) => state.auth.user;

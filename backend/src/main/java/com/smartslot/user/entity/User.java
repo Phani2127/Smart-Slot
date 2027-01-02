@@ -36,6 +36,9 @@ public class User extends BaseEntity {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = true;
+
     protected User() {
         // JPA
     }
@@ -48,6 +51,7 @@ public class User extends BaseEntity {
         this.role = role;
         this.blocked = false;
         this.active = true;
+        this.emailVerified = true;
     }
 
     public String getEmail() {
@@ -112,5 +116,13 @@ public class User extends BaseEntity {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerified;
+    }
+
+    public void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
     }
 }

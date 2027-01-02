@@ -237,14 +237,16 @@ export default function OwnerShopsPage() {
                       </p>
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-1.5">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        icon={QrCode}
-                        onClick={() => setQrShop(shop)}
-                      >
-                        QR Code
-                      </Button>
+                      {shop.approvalStatus === 'APPROVED' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={QrCode}
+                          onClick={() => setQrShop(shop)}
+                        >
+                          QR Code
+                        </Button>
+                      )}
                       <Button variant="secondary" size="sm" icon={Edit3} onClick={() => openEdit(shop)}>
                         Edit
                       </Button>

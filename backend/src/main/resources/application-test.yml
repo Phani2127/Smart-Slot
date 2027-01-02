@@ -11,6 +11,8 @@ spring:
       - org.springframework.boot.autoconfigure.data.redis.RedisRepositoriesAutoConfiguration
 
 app:
+  auth:
+    show-dev-otp: true
   rate-limit:
     store: memory
   chatbot:

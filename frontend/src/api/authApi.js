@@ -8,6 +8,9 @@ export const authApi = {
   logoutAll: () => apiHelper.post('/api/auth/logout-all').then((r) => r.data),
   listSessions: () => apiHelper.get('/api/auth/sessions').then((r) => r.data),
   revokeSession: (id) => apiHelper.delete(`/api/auth/sessions/${id}`).then((r) => r.data),
+  verifyEmail: (otp) => apiHelper.post('/api/auth/verify-email', { otp }).then((r) => r.data),
+  resendVerificationOtp: () =>
+    apiHelper.post('/api/auth/resend-verification-otp').then((r) => r.data),
   forgotPassword: (email) =>
     apiHelper.post('/api/auth/forgot-password', { email }).then((r) => r.data),
   resetPassword: (payload) =>

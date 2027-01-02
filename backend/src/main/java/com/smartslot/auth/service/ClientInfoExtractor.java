@@ -23,17 +23,8 @@ public final class ClientInfoExtractor {
 
     public static String extractClientIp(HttpServletRequest request) {
         if (request == null) return null;
-        String cfIp = request.getHeader("CF-Connecting-IP");
-        if (cfIp != null && !cfIp.isBlank()) {
-            return truncate(cfIp.trim(), MAX_IP_LEN);
-        }
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            String first = forwarded.split(",")[0].trim();
-            if (!first.isEmpty()) {
-                return truncate(first, MAX_IP_LEN);
-            }
-        }
+        // Rely on servlet remoteAddr instead of raw client-supplied X-Forwarded-For / CF-Connecting-IP headers.
+        // Behind a trusted reverse proxy, enable server.forward-headers-strategy=native so remoteAddr is verified.
         String remote = request.getRemoteAddr();
         if (remote == null || remote.isBlank()) return null;
         if ("0:0:0:0:0:0:0:1".equals(remote) || "::1".equals(remote)) {

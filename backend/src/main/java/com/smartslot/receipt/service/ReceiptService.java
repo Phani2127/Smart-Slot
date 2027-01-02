@@ -497,7 +497,45 @@ public class ReceiptService {
     public ReceiptResponse getPublicByShareToken(String shareToken) {
         Receipt receipt = receiptRepository.findByShareToken(shareToken.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Receipt not found"));
+        return maskPii(toResponse(receipt));
+    }
+
+    @Transactional
+    public ReceiptResponse regenerateShareTokenForOwner(UserPrincipal ownerPrincipal, UUID receiptId) {
+        Receipt receipt = receiptRepository.findById(receiptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Receipt not found"));
+        ownershipValidator.requireOwnerOrAdmin(ownerPrincipal, receipt.getShop().getOwner().getId(), "receipt");
+        receipt.setShareToken(TokenHashUtil.generateOpaqueToken(24));
+        receipt = receiptRepository.save(receipt);
         return toResponse(receipt);
+    }
+
+    private ReceiptResponse maskPii(ReceiptResponse r) {
+        return new ReceiptResponse(
+                r.id(), r.receiptNumber(), r.shareToken(), r.appointmentId(), r.bookingReference(),
+                r.appointmentStartTime(), r.shopId(), r.shopName(), r.shopAddress(), r.shopPhone(),
+                r.shopTimezone(), r.employeeName(), r.customerName(),
+                maskEmail(r.customerEmail()), maskPhone(r.customerPhone()),
+                r.items(), r.payments(), r.subtotal(), r.discountType(), r.discountValue(),
+                r.discountAmount(), r.discountReason(), r.additionalChargesTotal(), r.totalAmount(),
+                r.amountPaid(), r.balanceDue(), r.paymentStatus(), r.currency(), r.notes(),
+                r.issuedByName(), r.issuedByRole(), r.issuedAt(), r.forwardedToOwner(),
+                r.forwardedAt(), r.sharedAt(), r.createdAt()
+        );
+    }
+
+    private String maskEmail(String email) {
+        if (email == null || email.isBlank()) return null;
+        int at = email.indexOf('@');
+        if (at <= 1) return "***" + (at >= 0 ? email.substring(at) : "");
+        return email.charAt(0) + "***" + email.substring(at);
+    }
+
+    private String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) return null;
+        String trimmed = phone.trim();
+        if (trimmed.length() <= 4) return "****";
+        return "*".repeat(Math.max(4, trimmed.length() - 4)) + trimmed.substring(trimmed.length() - 4);
     }
 
     @Transactional(readOnly = true)

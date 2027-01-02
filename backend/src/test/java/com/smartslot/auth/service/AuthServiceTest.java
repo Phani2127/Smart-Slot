@@ -2,14 +2,18 @@ package com.smartslot.auth.service;
 
 import com.smartslot.auth.dto.AuthResponse;
 import com.smartslot.auth.dto.ForgotPasswordRequest;
+import com.smartslot.auth.dto.ForgotPasswordResponse;
 import com.smartslot.auth.dto.LoginRequest;
 import com.smartslot.auth.dto.RefreshTokenRequest;
 import com.smartslot.auth.dto.RegisterRequest;
 import com.smartslot.auth.dto.ResetPasswordRequest;
+import com.smartslot.auth.entity.EmailVerificationOtp;
 import com.smartslot.auth.entity.PasswordResetToken;
 import com.smartslot.auth.entity.RefreshToken;
+import com.smartslot.auth.repository.EmailVerificationOtpRepository;
 import com.smartslot.auth.repository.PasswordResetTokenRepository;
 import com.smartslot.auth.repository.RefreshTokenRepository;
+import com.smartslot.common.util.DevOtpHelper;
 import com.smartslot.common.util.TokenHashUtil;
 import com.smartslot.config.AppProperties;
 import com.smartslot.exception.BadRequestException;
@@ -19,6 +23,7 @@ import com.smartslot.exception.UnauthorizedException;
 import com.smartslot.notification.service.NotificationSseService;
 import com.smartslot.security.JwtService;
 import com.smartslot.security.UserPrincipal;
+import com.smartslot.user.dto.UserResponse;
 import com.smartslot.user.entity.Role;
 import com.smartslot.user.entity.User;
 import com.smartslot.user.repository.UserRepository;
@@ -28,6 +33,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,12 +47,16 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -63,6 +73,8 @@ class AuthServiceTest {
     @Mock
     private PasswordResetTokenRepository passwordResetTokenRepository;
     @Mock
+    private EmailVerificationOtpRepository emailVerificationOtpRepository;
+    @Mock
     private PasswordEncoder passwordEncoder;
     @Mock
     private AuthenticationManager authenticationManager;
@@ -71,12 +83,15 @@ class AuthServiceTest {
     @Mock
     private NotificationSseService notificationSseService;
 
+    private Clock clock;
+    private AppProperties props;
+    private JwtService jwtService;
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        AppProperties props = new AppProperties(
+        clock = Clock.fixed(NOW, ZoneOffset.UTC);
+        props = new AppProperties(
                 "http://localhost:5173",
                 new AppProperties.Cors(List.of("http://localhost:5173")),
                 new AppProperties.Jwt(
@@ -88,25 +103,35 @@ class AuthServiceTest {
                 new AppProperties.PasswordReset(30, "no-reply@smartslot.local"),
                 new AppProperties.AdminSeed(false, "", "", "")
         );
-        JwtService jwtService = new JwtService(props, clock);
-        authService = new AuthService(
+        jwtService = new JwtService(props, clock);
+        authService = buildAuthService(DevOtpHelper.fixed(true));
+        lenient().when(refreshTokenRepository.save(any(RefreshToken.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(emailVerificationOtpRepository.save(any(EmailVerificationOtp.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(passwordResetTokenRepository.save(any(PasswordResetToken.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    private AuthService buildAuthService(DevOtpHelper helper) {
+        return new AuthService(
                 userRepository,
                 refreshTokenRepository,
                 passwordResetTokenRepository,
+                emailVerificationOtpRepository,
                 passwordEncoder,
                 authenticationManager,
                 jwtService,
                 resetEmailService,
                 notificationSseService,
                 props,
+                helper,
                 clock
         );
-        org.mockito.Mockito.lenient().when(refreshTokenRepository.save(any(RefreshToken.class)))
-                .thenAnswer(inv -> inv.getArgument(0));
     }
 
     @Test
-    void registerCustomerCreatesUserAndIssuesTokens() {
+    void registerCustomerCreatesUserAndIssuesTokensAndDevVerificationOtp() {
         RegisterRequest req = new RegisterRequest("Ananya Rao", "Ananya@SmartSlot.Local", "Pass@1234", "+91 98765 43210", Role.CUSTOMER);
         when(userRepository.existsByEmail("ananya@smartslot.local")).thenReturn(false);
         when(passwordEncoder.encode("Pass@1234")).thenReturn("bcrypt-hash");
@@ -124,7 +149,92 @@ class AuthServiceTest {
         assertNotNull(res.refreshToken());
         assertEquals("ananya@smartslot.local", res.user().email());
         assertEquals(Role.CUSTOMER, res.user().role());
+        assertFalse(res.user().emailVerified());
+        assertNotNull(res.devVerificationOtp());
+        assertEquals(6, res.devVerificationOtp().length());
         verify(refreshTokenRepository).save(any(RefreshToken.class));
+        verify(emailVerificationOtpRepository).save(any(EmailVerificationOtp.class));
+        verify(resetEmailService).sendVerificationOtp(eq("ananya@smartslot.local"), eq("Ananya Rao"), eq(res.devVerificationOtp()), anyInt());
+    }
+
+    @Test
+    void registerAndForgotPasswordHideDevOtpInProduction() {
+        AuthService prodService = buildAuthService(DevOtpHelper.fixed(false));
+        RegisterRequest req = new RegisterRequest("Prod User", "prod@smartslot.local", "Pass@1234", null, Role.CUSTOMER);
+        when(userRepository.existsByEmail("prod@smartslot.local")).thenReturn(false);
+        when(passwordEncoder.encode("Pass@1234")).thenReturn("bcrypt-hash");
+        User saved = new User("prod@smartslot.local", "bcrypt-hash", "Prod User", null, Role.CUSTOMER);
+        saved.setId(UUID.randomUUID());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(saved.getId());
+            return u;
+        });
+        when(userRepository.findByEmail("prod@smartslot.local")).thenReturn(Optional.of(saved));
+
+        AuthResponse regRes = prodService.register(req);
+        assertNull(regRes.devVerificationOtp());
+
+        ForgotPasswordResponse fpRes = prodService.forgotPassword(new ForgotPasswordRequest("prod@smartslot.local"));
+        assertNull(fpRes.devOtp());
+        assertNotNull(fpRes.message());
+    }
+
+    @Test
+    void devOtpHelperStrictlyBlocksProductionProfiles() {
+        MockEnvironment devEnv = new MockEnvironment();
+        devEnv.setActiveProfiles("dev");
+        assertTrue(new DevOtpHelper(devEnv, true).isVisible());
+        assertFalse(new DevOtpHelper(devEnv, false).isVisible());
+
+        MockEnvironment testEnv = new MockEnvironment();
+        testEnv.setActiveProfiles("test");
+        assertTrue(new DevOtpHelper(testEnv, true).isVisible());
+
+        MockEnvironment prodEnv = new MockEnvironment();
+        prodEnv.setActiveProfiles("prod");
+        assertFalse(new DevOtpHelper(prodEnv, true).isVisible());
+
+        MockEnvironment mixedEnv = new MockEnvironment();
+        mixedEnv.setActiveProfiles("dev", "prod");
+        assertFalse(new DevOtpHelper(mixedEnv, true).isVisible());
+
+        MockEnvironment emptyEnv = new MockEnvironment();
+        assertFalse(new DevOtpHelper(emptyEnv, true).isVisible());
+    }
+
+    @Test
+    void verifyEmailAcceptsValidOtpAndMarksUserVerified() {
+        User user = new User("new@smartslot.local", "hash", "New User", null, Role.CUSTOMER);
+        user.setId(UUID.randomUUID());
+        user.setEmailVerified(false);
+        EmailVerificationOtp otp = new EmailVerificationOtp(user, TokenHashUtil.sha256Hex("482910"), NOW.plus(10, ChronoUnit.MINUTES), NOW);
+
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(emailVerificationOtpRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId()))
+                .thenReturn(Optional.of(otp));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        UserResponse res = authService.verifyEmail(user.getId(), "482910");
+
+        assertTrue(res.emailVerified());
+        assertTrue(otp.isUsed());
+    }
+
+    @Test
+    void verifyEmailRejectsWrongOtpAndTracksAttempts() {
+        User user = new User("new@smartslot.local", "hash", "New User", null, Role.CUSTOMER);
+        user.setId(UUID.randomUUID());
+        user.setEmailVerified(false);
+        EmailVerificationOtp otp = new EmailVerificationOtp(user, TokenHashUtil.sha256Hex("482910"), NOW.plus(10, ChronoUnit.MINUTES), NOW);
+
+        when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+        when(emailVerificationOtpRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId()))
+                .thenReturn(Optional.of(otp));
+
+        assertThrows(BadRequestException.class, () -> authService.verifyEmail(user.getId(), "111111"));
+        assertEquals(1, otp.getAttempts());
+        assertFalse(user.isEmailVerified());
     }
 
     @Test
@@ -188,9 +298,10 @@ class AuthServiceTest {
     @Test
     void forgotPasswordDoesNotRevealUnknownEmail() {
         when(userRepository.findByEmail("missing@smartslot.local")).thenReturn(Optional.empty());
-        authService.forgotPassword(new ForgotPasswordRequest("missing@smartslot.local"));
+        ForgotPasswordResponse res = authService.forgotPassword(new ForgotPasswordRequest("missing@smartslot.local"));
+        assertNull(res.devOtp());
         verify(passwordResetTokenRepository, never()).save(any());
-        verify(resetEmailService, never()).sendResetLink(any(), any());
+        verify(resetEmailService, never()).sendResetLinkAndOtp(any(), any(), any());
     }
 
     @Test
@@ -208,6 +319,30 @@ class AuthServiceTest {
         ArgumentCaptor<User> savedUser = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(savedUser.capture());
         assertEquals("new-bcrypt-hash", savedUser.getValue().getPasswordHash());
+        assertTrue(token.isUsed());
+        verify(refreshTokenRepository).revokeAllActiveByUserId(eq(user.getId()), eq(NOW));
+    }
+
+    @Test
+    void resetPasswordViaOtpUpdatesHashAndRevokesSessions() {
+        User user = new User("cust@smartslot.local", "old-hash", "Customer", null, Role.CUSTOMER);
+        user.setId(UUID.randomUUID());
+        PasswordResetToken token = new PasswordResetToken(
+                user,
+                TokenHashUtil.sha256Hex("opaque-link-token"),
+                TokenHashUtil.sha256Hex("654321"),
+                NOW.plus(20, ChronoUnit.MINUTES),
+                NOW
+        );
+
+        when(userRepository.findByEmail("cust@smartslot.local")).thenReturn(Optional.of(user));
+        when(passwordResetTokenRepository.findTopByUserIdAndUsedAtIsNullOrderByCreatedAtDesc(user.getId()))
+                .thenReturn(Optional.of(token));
+        when(passwordEncoder.encode("NewStrong@99")).thenReturn("new-bcrypt-hash");
+
+        authService.resetPassword(new ResetPasswordRequest(null, "cust@smartslot.local", "654321", "NewStrong@99"));
+
+        assertEquals("new-bcrypt-hash", user.getPasswordHash());
         assertTrue(token.isUsed());
         verify(refreshTokenRepository).revokeAllActiveByUserId(eq(user.getId()), eq(NOW));
     }

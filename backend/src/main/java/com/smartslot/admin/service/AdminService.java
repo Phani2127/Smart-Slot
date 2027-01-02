@@ -23,6 +23,7 @@ import com.smartslot.employee.service.EmployeeService;
 import com.smartslot.exception.BadRequestException;
 import com.smartslot.notification.entity.NotificationType;
 import com.smartslot.notification.service.NotificationService;
+import com.smartslot.security.AuditLogService;
 import com.smartslot.security.UserPrincipal;
 import com.smartslot.service.service.ShopServiceManager;
 import com.smartslot.shop.dto.ShopDetailResponse;
@@ -66,6 +67,7 @@ public class AdminService {
     private final ComplaintService complaintService;
     private final CategoryService categoryService;
     private final NotificationService notificationService;
+    private final AuditLogService auditLogService;
     private final Clock clock;
 
     public AdminService(UserRepository userRepository,
@@ -82,6 +84,7 @@ public class AdminService {
                         ComplaintService complaintService,
                         CategoryService categoryService,
                         NotificationService notificationService,
+                        AuditLogService auditLogService,
                         Clock clock) {
         this.userRepository = userRepository;
         this.userService = userService;
@@ -97,6 +100,7 @@ public class AdminService {
         this.complaintService = complaintService;
         this.categoryService = categoryService;
         this.notificationService = notificationService;
+        this.auditLogService = auditLogService;
         this.clock = clock;
     }
 
@@ -176,6 +180,8 @@ public class AdminService {
                 "SHOP",
                 shop.getId()
         );
+        auditLogService.record(adminPrincipal, "SHOP_APPROVED", "SHOP", shop.getId(),
+                "Approved shop: " + shop.getName());
         return shopService.toDetailResponse(shop);
     }
 
@@ -197,6 +203,8 @@ public class AdminService {
                 "SHOP",
                 shop.getId()
         );
+        auditLogService.record(adminPrincipal, "SHOP_REJECTED", "SHOP", shop.getId(),
+                "Rejected shop: " + shop.getName() + " — " + req.reason().trim());
         return shopService.toDetailResponse(shop);
     }
 
@@ -229,6 +237,8 @@ public class AdminService {
                 ? req.reason().trim() : "Blocked by administrator");
         user = userRepository.save(user);
         refreshTokenRepository.revokeAllActiveByUserId(userId, Instant.now(clock));
+        auditLogService.record(adminPrincipal, "USER_BLOCKED", "USER", userId,
+                "Blocked user " + user.getEmail() + " — " + user.getBlockedReason());
         return UserMapper.toResponse(user);
     }
 

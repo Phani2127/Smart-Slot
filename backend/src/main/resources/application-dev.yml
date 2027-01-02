@@ -2,6 +2,12 @@ spring:
   jpa:
     show-sql: false
 
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 logging:
   level:
     com.smartslot: DEBUG
@@ -9,6 +15,9 @@ logging:
 
 app:
   # Local development defaults ONLY — always override via environment variables in production!
+  auth:
+    # Shows OTP preview on screen during local dev, Cloudflare tunnel testing, and tests only
+    show-dev-otp: ${SHOW_DEV_OTP:true}
   jwt:
     secret: ${JWT_SECRET:c21hcnRzbG90LWRldi1vbmx5LWp3dC1zZWNyZXQta2V5LWNoYW5nZS1pbi1wcm9kdWN0aW9uLTIwMjY=}
     cookie-secure: ${JWT_COOKIE_SECURE:false}

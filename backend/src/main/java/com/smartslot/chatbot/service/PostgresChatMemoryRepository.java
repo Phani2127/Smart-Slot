@@ -77,9 +77,17 @@ public class PostgresChatMemoryRepository implements ChatMemoryRepository {
                 (ps, message) -> {
                     ps.setString(1, conversationId);
                     ps.setString(2, message.getMessageType().name());
-                    ps.setString(3, message.getText());
+                    ps.setString(3, stripFraming(message.getText()));
                 }
         );
+    }
+
+    private String stripFraming(String text) {
+        if (text == null) return "";
+        return text
+                .replace("<<<USER_QUESTION>>>\n", "")
+                .replace("\n<<<END_USER_QUESTION>>>", "")
+                .trim();
     }
 
     @Override

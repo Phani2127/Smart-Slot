@@ -1,5 +1,7 @@
 server:
   port: ${SERVER_PORT:8080}
+  # Set to 'native' only behind a trusted reverse proxy (Nginx / Cloudflare)
+  forward-headers-strategy: ${FORWARD_HEADERS_STRATEGY:none}
 
 spring:
   application:
@@ -84,9 +86,11 @@ management:
       show-details: when_authorized
 
 springdoc:
+  # Secure by default: disabled outside dev profile (enabled in application-dev.yml)
   api-docs:
-    path: /v3/api-docs
+    enabled: ${SWAGGER_ENABLED:false}
   swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
     path: /swagger-ui.html
     operations-sorter: method
 
@@ -104,6 +108,9 @@ app:
   password-reset:
     token-minutes: ${PASSWORD_RESET_TOKEN_MINUTES:30}
     from-email: ${MAIL_FROM:no-reply@smartslot.local}
+  auth:
+    # NEVER enable in production — double-guarded in DevOtpHelper to dev/test profiles only
+    show-dev-otp: ${SHOW_DEV_OTP:false}
   notifications:
     email-enabled: ${EMAIL_NOTIFICATIONS_ENABLED:true}
     sms-enabled: ${SMS_NOTIFICATIONS_ENABLED:false}

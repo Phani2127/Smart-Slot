@@ -24,6 +24,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import RatingStars from '../../components/common/RatingStars';
 import Spinner from '../../components/common/Spinner';
+import ShopVerificationAssistantCard from '../../components/admin/ShopVerificationAssistantCard';
 import { useToast } from '../../components/common/ToastContext';
 import { getApprovalStatus } from '../../utils/statusStyles';
 import { formatCurrency } from '../../utils/currency';
@@ -45,6 +46,7 @@ export default function AdminShopDetailPage() {
   const [selectedImage, setSelectedImage] = useState(0);
 
   const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectDraft, setRejectDraft] = useState('');
   const [actionLoading, setActionLoading] = useState(false);
 
   const loadDetail = () => {
@@ -187,6 +189,15 @@ export default function AdminShopDetailPage() {
           </div>
         </div>
       )}
+
+      {/* AI Shop Verification Assistant (Advisory Only) */}
+      <ShopVerificationAssistantCard
+        shopId={shop.id}
+        onUseFeedback={(notes) => {
+          setRejectDraft(notes || '');
+          setRejectOpen(true);
+        }}
+      />
 
       {/* Main Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -485,8 +496,12 @@ export default function AdminShopDetailPage() {
 
       <ConfirmDialog
         isOpen={rejectOpen}
-        onClose={() => setRejectOpen(false)}
+        onClose={() => {
+          setRejectOpen(false);
+          setRejectDraft('');
+        }}
         onConfirm={handleReject}
+        initialInputValue={rejectDraft}
         title={`Reject "${shop.name}"`}
         message="Provide a clear reason so the shop owner knows what to update before resubmitting."
         confirmLabel="Reject Shop"

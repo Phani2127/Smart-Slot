@@ -18,6 +18,7 @@ import { staffPortalApi } from '../../api/staffPortalApi';
 import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
+import DevOtpBanner from '../../components/common/DevOtpBanner';
 import EmptyState from '../../components/common/EmptyState';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import Spinner from '../../components/common/Spinner';
@@ -41,6 +42,7 @@ export default function StaffPortalPage() {
   // OTP state
   const [otpSent, setOtpSent] = useState(false);
   const [otpRecipients, setOtpRecipients] = useState([]);
+  const [devOtp, setDevOtp] = useState(null);
   const [otpCode, setOtpCode] = useState('');
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
@@ -113,6 +115,7 @@ export default function StaffPortalPage() {
       const res = await staffPortalApi.sendOtp(token);
       setOtpSent(true);
       setOtpRecipients(res?.sentToMasked || []);
+      setDevOtp(res?.devOtp || null);
       toast.success(res?.message || 'OTP sent!');
     } catch (err) {
       setOtpError(extractErrorMessage(err, 'Could not send OTP right now.'));
@@ -151,6 +154,7 @@ export default function StaffPortalPage() {
     setUpcoming([]);
     setHistory([]);
     setOtpSent(false);
+    setDevOtp(null);
     setOtpCode('');
     setInfo((prev) => (prev ? { ...prev, authenticated: false } : prev));
     toast.info('Signed out.');
@@ -297,15 +301,9 @@ export default function StaffPortalPage() {
                     <p className="mt-0.5 text-slate-600 dark:text-slate-300">
                       Your 6-digit login code is sent to{' '}
                       {info.hasEmployeeEmail ? (
-                        <>
-                          <strong>{info.maskedEmployeeEmail}</strong> and your shop owner (
-                          <strong>{info.maskedOwnerEmail}</strong>).
-                        </>
+                        <>both your registered email and your shop owner&apos;s email.</>
                       ) : (
-                        <>
-                          your shop owner (<strong>{info.maskedOwnerEmail}</strong>). Ask them for
-                          the code.
-                        </>
+                        <>your shop owner&apos;s email. Ask them for the code.</>
                       )}
                     </p>
                   </div>
@@ -330,6 +328,11 @@ export default function StaffPortalPage() {
                         OTP sent to <strong>{otpRecipients.join(' & ')}</strong> (valid 10 min)
                       </p>
                     )}
+                    <DevOtpBanner
+                      otp={devOtp}
+                      label="Staff Login OTP"
+                      onUse={(code) => setOtpCode(code)}
+                    />
                     <div>
                       <label className="mb-1.5 block text-xs font-semibold text-slate-600">
                         Enter 6-digit OTP

@@ -1,3 +1,23 @@
-
+# Environment & Secrets (NEVER commit)
 .env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+*.env.local
+*.pem
+*.key
+*.p12
+*.jks
 
+# Build outputs & dependencies
+backend/target/
+backend/uploads/
+frontend/node_modules/
+frontend/dist/
+
+# Logs & IDE
+*.log
+.idea/
+.vscode/
+.DS_Store

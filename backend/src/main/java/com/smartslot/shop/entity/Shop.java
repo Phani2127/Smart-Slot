@@ -133,7 +133,7 @@ public class Shop extends BaseEntity {
     }
 
     public static String generateCheckInToken() {
-        return java.util.UUID.randomUUID().toString().replace("-", "");
+        return com.smartslot.common.util.TokenHashUtil.generateOpaqueToken(24);
     }
 
     public boolean isPubliclyDiscoverable() {

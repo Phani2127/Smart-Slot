@@ -226,13 +226,16 @@ class AuthSecurityMockMvcTest {
     @Test
     void validHttpOnlyCookieJwtAllowsAccessToOwnProfile() throws Exception {
         UUID userId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
         UserPrincipal principal = new UserPrincipal(userId, "ananya@smartslot.local", "hash", Role.CUSTOMER, false, true);
+        when(refreshTokenRepository.existsByIdAndRevokedAtIsNullAndExpiresAtAfter(any(UUID.class), any(Instant.class)))
+                .thenReturn(true);
         when(customUserDetailsService.loadUserById(userId)).thenReturn(principal);
         when(userService.getProfile(userId)).thenReturn(
                 new UserResponse(userId, "ananya@smartslot.local", "Ananya Rao", null, Role.CUSTOMER, false, true, Instant.now())
         );
 
-        String token = jwtService.generateAccessToken(userId, "ananya@smartslot.local", Role.CUSTOMER);
+        String token = jwtService.generateAccessToken(userId, "ananya@smartslot.local", Role.CUSTOMER, sessionId);
         mockMvc.perform(get("/api/users/me")
                         .cookie(new Cookie(AuthCookieService.ACCESS_COOKIE_NAME, token)))
                 .andExpect(status().isOk())

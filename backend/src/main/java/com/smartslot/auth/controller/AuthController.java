@@ -2,18 +2,22 @@ package com.smartslot.auth.controller;
 
 import com.smartslot.auth.dto.AuthResponse;
 import com.smartslot.auth.dto.ForgotPasswordRequest;
+import com.smartslot.auth.dto.ForgotPasswordResponse;
 import com.smartslot.auth.dto.LoginRequest;
 import com.smartslot.auth.dto.LogoutRequest;
 import com.smartslot.auth.dto.RefreshTokenRequest;
 import com.smartslot.auth.dto.RegisterRequest;
+import com.smartslot.auth.dto.ResendVerificationOtpResponse;
 import com.smartslot.auth.dto.ResetPasswordRequest;
 import com.smartslot.auth.dto.SessionResponse;
+import com.smartslot.auth.dto.VerifyEmailRequest;
 import com.smartslot.auth.service.AuthService;
 import com.smartslot.auth.service.ClientInfoExtractor;
 import com.smartslot.common.dto.MessageResponse;
 import com.smartslot.exception.UnauthorizedException;
 import com.smartslot.security.AuthCookieService;
 import com.smartslot.security.UserPrincipal;
+import com.smartslot.user.dto.UserResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -58,7 +62,20 @@ public class AuthController {
         );
         authCookieService.addAuthCookies(response, tokens.accessToken(), tokens.expiresInSeconds(), tokens.refreshToken());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(AuthResponse.cookieSession(tokens.expiresInSeconds(), tokens.user()));
+                .body(AuthResponse.cookieSession(tokens.expiresInSeconds(), tokens.user(), tokens.devVerificationOtp()));
+    }
+
+    @PostMapping("/verify-email")
+    @Operation(summary = "Verify the authenticated user's email address using a 6-digit OTP")
+    public UserResponse verifyEmail(@AuthenticationPrincipal UserPrincipal principal,
+                                    @Valid @RequestBody VerifyEmailRequest request) {
+        return authService.verifyEmail(principal.getId(), request.otp());
+    }
+
+    @PostMapping("/resend-verification-otp")
+    @Operation(summary = "Resend a 6-digit email verification OTP to the authenticated user")
+    public ResendVerificationOtpResponse resendVerificationOtp(@AuthenticationPrincipal UserPrincipal principal) {
+        return authService.resendVerificationOtp(principal.getId());
     }
 
     @PostMapping("/login")
@@ -145,10 +162,9 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    @Operation(summary = "Request a password reset email (always returns 200 to prevent enumeration)")
-    public MessageResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
-        authService.forgotPassword(request);
-        return new MessageResponse("If an account matches that email, a password reset link has been sent");
+    @Operation(summary = "Request a password reset OTP and link (always returns 200 to prevent enumeration)")
+    public ForgotPasswordResponse forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        return authService.forgotPassword(request);
     }
 
     @PostMapping("/reset-password")
