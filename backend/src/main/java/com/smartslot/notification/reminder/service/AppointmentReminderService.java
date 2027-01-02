@@ -9,12 +9,15 @@ import com.smartslot.notification.reminder.entity.AppointmentReminderLog;
 import com.smartslot.notification.reminder.entity.ReminderChannel;
 import com.smartslot.notification.reminder.entity.ReminderType;
 import com.smartslot.notification.reminder.repository.AppointmentReminderLogRepository;
+import com.smartslot.notification.service.NotificationChannelEvent;
 import com.smartslot.notification.service.NotificationService;
 import com.smartslot.shop.entity.Shop;
 import com.smartslot.user.entity.User;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,17 +50,35 @@ public class AppointmentReminderService {
     private final NotificationService notificationService;
     private final SmsNotificationSender smsSender;
     private final PushNotificationSender pushSender;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock clock;
     private final int sameDayHour;
     private final boolean smsEnabled;
     private final boolean pushEnabled;
 
+    /** Backwards-compatible constructor for unit tests without event publisher wiring. */
     public AppointmentReminderService(
             AppointmentRepository appointmentRepository,
             AppointmentReminderLogRepository reminderLogRepository,
             NotificationService notificationService,
             SmsNotificationSender smsSender,
             PushNotificationSender pushSender,
+            Clock clock,
+            int sameDayHour,
+            boolean smsEnabled,
+            boolean pushEnabled) {
+        this(appointmentRepository, reminderLogRepository, notificationService,
+                smsSender, pushSender, null, clock, sameDayHour, smsEnabled, pushEnabled);
+    }
+
+    @Autowired
+    public AppointmentReminderService(
+            AppointmentRepository appointmentRepository,
+            AppointmentReminderLogRepository reminderLogRepository,
+            NotificationService notificationService,
+            SmsNotificationSender smsSender,
+            PushNotificationSender pushSender,
+            ApplicationEventPublisher eventPublisher,
             Clock clock,
             @Value("${app.reminders.same-day-hour:8}") int sameDayHour,
             @Value("${app.notifications.sms-enabled:false}") boolean smsEnabled,
@@ -67,6 +88,7 @@ public class AppointmentReminderService {
         this.notificationService = notificationService;
         this.smsSender = smsSender;
         this.pushSender = pushSender;
+        this.eventPublisher = eventPublisher;
         this.clock = clock;
         this.sameDayHour = sameDayHour;
         this.smsEnabled = smsEnabled;
@@ -151,18 +173,44 @@ public class AppointmentReminderService {
             count++;
         }
 
-        // 2. Pluggable SMS reminder (requires SMS_NOTIFICATIONS_ENABLED=true + customer phone)
+        // 2. Pluggable SMS reminder (routed via Kafka when KAFKA_ENABLED=true, or direct otherwise)
         if (smsEnabled && customer.getPhone() != null && !customer.getPhone().isBlank()) {
             if (claimAndRecord(appt, type, ReminderChannel.SMS, now)) {
-                smsSender.send(customer.getPhone(), message);
+                if (eventPublisher != null) {
+                    eventPublisher.publishEvent(new NotificationChannelEvent(
+                            customer.getId(),
+                            customer.getEmail(),
+                            customer.getFullName(),
+                            customer.getPhone(),
+                            NotificationChannelEvent.Channel.SMS,
+                            NotificationType.BOOKING_REMINDER,
+                            title,
+                            message
+                    ));
+                } else {
+                    smsSender.send(customer.getPhone(), message);
+                }
                 count++;
             }
         }
 
-        // 3. Pluggable Push reminder (requires PUSH_NOTIFICATIONS_ENABLED=true)
+        // 3. Pluggable Push reminder (routed via Kafka when KAFKA_ENABLED=true, or direct otherwise)
         if (pushEnabled) {
             if (claimAndRecord(appt, type, ReminderChannel.PUSH, now)) {
-                pushSender.send(customer.getId(), title, message);
+                if (eventPublisher != null) {
+                    eventPublisher.publishEvent(new NotificationChannelEvent(
+                            customer.getId(),
+                            customer.getEmail(),
+                            customer.getFullName(),
+                            customer.getPhone(),
+                            NotificationChannelEvent.Channel.PUSH,
+                            NotificationType.BOOKING_REMINDER,
+                            title,
+                            message
+                    ));
+                } else {
+                    pushSender.send(customer.getId(), title, message);
+                }
                 count++;
             }
         }

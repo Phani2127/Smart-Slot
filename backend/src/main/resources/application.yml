@@ -67,6 +67,11 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: 500ms
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:smartslot-notifications-group}
+      auto-offset-reset: earliest
     username: ${MAIL_USERNAME:}
     password: ${MAIL_PASSWORD:}
     properties:
@@ -143,3 +148,8 @@ app:
   rate-limit:
     # 'memory' for single-instance local dev, 'redis' for shared counters across multiple backend instances
     store: ${RATE_LIMIT_STORE:memory}
+  kafka:
+    enabled: ${KAFKA_ENABLED:false}
+    topics:
+      notifications: ${KAFKA_NOTIFICATIONS_TOPIC:smartslot.notifications}
+      notifications-dlq: ${KAFKA_NOTIFICATIONS_DLQ_TOPIC:smartslot.notifications.dlq}

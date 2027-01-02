@@ -254,6 +254,8 @@ docker compose up -d postgres mailhog
 - **Frontend (Dev):** `http://localhost:5173` *(Docker: `http://localhost:3000`)*
 - **Swagger / OpenAPI:** `http://localhost:8080/swagger-ui.html` *(enabled in `dev` profile only)*
 - **Backend Health:** `http://localhost:8080/actuator/health`
+- **Kafka Notifications Pipeline (`KAFKA_ENABLED=true`):** `KafkaConfig`, `KafkaNotificationProducer` (`AFTER_COMMIT`), `KafkaNotificationConsumer` (Email / SMS / Push + 3× retry with 2s backoff → `smartslot.notifications.dlq`), and shared `NotificationEmailSender`. When `KAFKA_ENABLED=false` (default / unit tests), `NotificationEmailListener` handles events directly in-process.
 - **Redis (Rate Limit Counters):** `localhost:6379` *(via `docker compose up -d redis`)*
+- **Apache Kafka (KRaft):** `localhost:9092` *(via `docker compose up -d kafka`)*
 - **MailHog Inbox:** `http://localhost:8025`
 - **MinIO Console (optional):** `http://localhost:9001`

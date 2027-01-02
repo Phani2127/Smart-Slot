@@ -1,6 +1,6 @@
 # SmartSlot — Real-Time Local Appointment Booking Platform
 
-Full-stack, modular-monolithic appointment booking platform built with **Spring Boot 3.4**, **Java 21**, **PostgreSQL 16 (PostGIS + pgvector)**, **Flyway (`V1`–`V20`)**, **Spring AI 1.1 (Gemini RAG, Assistant & Verification)**, **Redis 7**, **MinIO / S3**, **React 18 + Vite + Tailwind CSS**, **Redux Toolkit**, and **Docker + Nginx**.
+Full-stack, modular-monolithic appointment booking platform built with **Spring Boot 3.4**, **Java 21**, **PostgreSQL 16 (PostGIS + pgvector)**, **Flyway (`V1`–`V20`)**, **Apache Kafka (KRaft)**, **Spring AI 1.1 (Gemini RAG, Assistant & Verification)**, **Redis 7**, **MinIO / S3**, **React 18 + Vite + Tailwind CSS**, **Redux Toolkit**, and **Docker + Nginx**.
 
 ## Why I Built SmartSlot (The Problem)
 
@@ -61,7 +61,7 @@ That frustration sparked the idea behind **SmartSlot**:
 
 ```text
 smartslot/
-├── docker-compose.yml              # Postgres 16 (PostGIS + pgvector), Redis 7, MailHog, MinIO + optional full profile
+├── docker-compose.yml              # Postgres 16 (PostGIS + pgvector), Redis 7, Kafka (KRaft), MailHog, MinIO + full profile
 ├── .env.example                    # Backend/infra environment variable template
 ├── backend/                        # Spring Boot 3.4 REST API (Maven, Java 21, no Lombok)
 │   └── src/main/
@@ -85,7 +85,7 @@ smartslot/
 │       │   ├── review/             # Reviews + owner replies + rating aggregation trigger
 │       │   ├── complaint/          # Customer reports & admin resolution
 │       │   ├── favourite/          # Customer favourite shops
-│       │   ├── notification/       # In-app feed, SSE streaming, reminders, post-commit async email
+│       │   ├── notification/       # In-app feed, SSE streaming, reminders, Kafka (Email/SMS/Push + DLQ) & direct fallback
 │       │   ├── chatbot/            # Spring AI + Gemini + pgvector RAG assistant + Postgres chat memory
 │       │   └── admin/              # AI Admin Assistant, AI dashboard/settings, AI shop verification, approvals, billing
 │       └── resources/
@@ -112,7 +112,7 @@ smartslot/
 ```powershell
 copy .env.example .env
 copy frontend\.env.example frontend\.env
-docker compose up -d postgres redis mailhog minio
+docker compose up -d postgres redis kafka mailhog minio
 ```
 Make sure `GEMINI_API_KEY` is set in `.env` (required by Spring AI Gemini auto-configuration when starting the backend).
 
@@ -120,6 +120,7 @@ Make sure `GEMINI_API_KEY` is set in `.env` (required by Spring AI Gemini auto-c
 |---|---|---|
 | PostgreSQL 16 (PostGIS + pgvector) | `localhost:5432` | DB `smartslot` |
 | Redis 7 | `localhost:6379` | Shared rate-limit & AI quota counters (`RATE_LIMIT_STORE=redis`) |
+| Apache Kafka (KRaft) | `localhost:9092` | Async notifications (`KAFKA_ENABLED=true`): `smartslot.notifications` & `.dlq` |
 | MailHog Web UI | `http://localhost:8025` | Captures booking, OTP, receipt & reminder emails in dev |
 | MinIO Console | `http://localhost:9001` | Object storage for shop images |
 

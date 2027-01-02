@@ -42,8 +42,15 @@ public class NotificationService {
         Notification n = new Notification(recipient, type, title, message, referenceType, referenceId);
         n = notificationRepository.save(n);
         eventPublisher.publishEvent(new NotificationCreatedEvent(recipient.getId(), toResponse(n)));
-        eventPublisher.publishEvent(new NotificationEmailEvent(
-                recipient.getEmail(), recipient.getFullName(), type, title, message
+        eventPublisher.publishEvent(new NotificationChannelEvent(
+                recipient.getId(),
+                recipient.getEmail(),
+                recipient.getFullName(),
+                recipient.getPhone(),
+                NotificationChannelEvent.Channel.EMAIL,
+                type,
+                title,
+                message
         ));
     }
 

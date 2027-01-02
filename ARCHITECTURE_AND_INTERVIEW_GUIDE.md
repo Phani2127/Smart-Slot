@@ -260,6 +260,7 @@ npm run build
 | **Email Verification & Forgot-Password OTP** | `V20` | `users.email_verified` (`DEFAULT TRUE` so existing accounts stay unlocked; new signups start `false`), `email_verification_otps`, and `password_reset_tokens.otp_code_hash`; `DevOtpHelper` exposes `devOtp` strictly in `dev`/`test` profiles only |
 | **AI Admin Assistant & Shop Verification** | — | `AdminAssistantService` (`/admin/assistant`, intent + range detection, live SQL revenue/booking/cancellation/declining-rating charts, `150/day` quota) & `AdminShopVerificationService` (`POST /api/admin/shops/{id}/ai-verify`) |
 | **Real-Time SSE Hardening** | — | Single shared SSE emitter per tab, 20s `: keepalive` heartbeat, `DispatcherType.ASYNC` permitted, `Cache-Control: no-cache, no-transform` |
+| **Kafka Notification Delivery (Email / SMS / Push + DLQ)** | — | `KAFKA_ENABLED=true` routes `NotificationChannelEvent` `AFTER_COMMIT` to `smartslot.notifications` (3 partitions, keyed by `recipientUserId`); `KafkaNotificationConsumer` retries 3× (2s backoff) before routing failures to `smartslot.notifications.dlq` via dedicated non-looping `dlqKafkaListenerContainerFactory`; direct `@Async` fallback when disabled |
 
 ---
 
