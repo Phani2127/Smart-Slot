@@ -642,3 +642,22 @@ Each shop has one permanent QR code (available in **Owner Portal → My Shops �
 - **Walk-In Appointment:** A booking added manually by a Shop Owner for a customer who arrives in person without booking online.
 - **Protected Session Cookie:** A secure browser cookie that keeps you signed in without exposing your credentials to page scripts.
 - **Nearby Radius Search:** Location-based search that measures the real distance to each approved shop and sorts results from closest to farthest.
+
+---
+
+## Recent Platform Features
+
+### Email Verification & Forgot-Password OTP
+- **New Account Verification:** After signing up, enter the 6-digit OTP sent to your email (you can click **Resend Verification OTP** after 60 seconds, or skip for now and continue).
+- **Password Reset Options:** On **Forgot Password**, enter your email to receive **both** a 6-digit OTP and a reset link. You can reset your password right away using the OTP or open the link from your email. *(All previous devices are automatically signed out after a password reset.)*
+- *(In development, testing, and Cloudflare tunnel environments, a convenient **Dev / Testing Mode** OTP preview banner appears on screen. It is strictly disabled in production.)*
+
+### Permanent Check-In QR Code (After Approval Only)
+- Your shop's permanent check-in QR code becomes available **only after an administrator approves your shop**. Pending or rejected shops do not show a QR code and cannot accept check-ins.
+
+### Receipts Date Filters
+- On **Owner → Receipts & Payments**, filter both the receipt rows and the 4 KPI totals (`Total Billed`, `Collected`, `Pending Balance`, `Awaiting Bill`) by **Today**, **This Week**, **This Month**, or a custom **From / To** date range.
+
+### AI Admin Assistant & AI Shop Verification
+- **AI Admin Assistant (`/admin/assistant`):** Admins can ask natural-language questions (such as *"Which shops received the most bookings this month?"*, *"Show shops with declining ratings"*, *"How many bookings were cancelled this week?"*, or *"Which service category generates the most revenue?"*) and get verified KPI cards, summaries, and interactive charts from live platform data.
+- **AI Shop Verification Assistant (`/admin/shops/:id`):** Helps admins inspect pending shop applications by checking missing fields, flagging inconsistencies, and summarizing the submission. Final approval always stays with the admin.

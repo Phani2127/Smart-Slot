@@ -246,10 +246,14 @@ docker compose down -v
 docker compose up -d postgres mailhog
 ```
 
-### Helpful Local URLs
+### Helpful Local URLs & Recent Additions (`V18`–`V20`)
+- **Latest Migrations:** `V18` (`chat_memory_messages`), `V19` (`audit_logs`), `V20` (`email_verified`, `email_verification_otps`, `password_reset_tokens.otp_code_hash`).
+- **Key Security & AI Entry Points:** `RateLimitFilter` + `RedisRateLimitStore` / `InMemoryRateLimitStore`, `OriginCsrfGuardFilter`, `ImageUploadValidator`, `DevOtpHelper` (shows `devOtp` **only** in `dev`/`test` profiles), `AdminAssistantService` (`/api/admin/assistant/ask`), `AdminShopVerificationService` (`/api/admin/shops/{id}/ai-verify`).
+- **QR Approval Rule:** `ShopService.toDetailResponse` withholds `checkInToken` until `approvalStatus == APPROVED`; `OwnerDashboardPage`, `OwnerShopsPage`, and `ShopQrModal` mirror this guard.
 - **`POST /api/chat` fails at startup with `Google GenAI project-id must be set!`:** Ensure `GEMINI_API_KEY` is populated in `d:\NestJs\smartslot\.env`.
 - **Frontend (Dev):** `http://localhost:5173` *(Docker: `http://localhost:3000`)*
-- **Swagger / OpenAPI:** `http://localhost:8080/swagger-ui.html`
+- **Swagger / OpenAPI:** `http://localhost:8080/swagger-ui.html` *(enabled in `dev` profile only)*
 - **Backend Health:** `http://localhost:8080/actuator/health`
+- **Redis (Rate Limit Counters):** `localhost:6379` *(via `docker compose up -d redis`)*
 - **MailHog Inbox:** `http://localhost:8025`
 - **MinIO Console (optional):** `http://localhost:9001`

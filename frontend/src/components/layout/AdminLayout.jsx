@@ -10,6 +10,7 @@ import {
   Menu,
   Settings,
   ShieldCheck,
+  Sparkles,
   Store,
   Tags,
   Users,
@@ -22,6 +23,7 @@ import { logoutUser } from '../../features/auth/authSlice';
 
 const ADMIN_NAV = [
   { to: '/admin', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/admin/assistant', label: 'AI Assistant', icon: Sparkles },
   { to: '/admin/shops', label: 'Shops Approval', icon: Store },
   { to: '/admin/users', label: 'Users', icon: Users },
   { to: '/admin/appointments', label: 'Appointments', icon: CalendarRange },

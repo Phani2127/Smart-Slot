@@ -122,6 +122,170 @@ public interface ShopRepository extends JpaRepository<Shop, UUID> {
                                                         @Param("end") Instant end,
                                                         @Param("limit") int limit);
 
+    interface ShopBookingBreakdownProjection {
+        UUID getShopId();
+        String getShopName();
+        String getCategoryName();
+        BigDecimal getAvgRating();
+        Long getTotalBookings();
+        Long getCompletedBookings();
+        Long getCancelledBookings();
+        Long getConfirmedBookings();
+    }
+
+    @Query(value = """
+            SELECT
+                s.id AS shopId,
+                s.name AS shopName,
+                c.name AS categoryName,
+                s.avg_rating AS avgRating,
+                COUNT(a.id) AS totalBookings,
+                COUNT(a.id) FILTER (WHERE a.status = 'COMPLETED') AS completedBookings,
+                COUNT(a.id) FILTER (WHERE a.status = 'CANCELLED') AS cancelledBookings,
+                COUNT(a.id) FILTER (WHERE a.status = 'CONFIRMED') AS confirmedBookings
+            FROM shops s
+            JOIN categories c ON c.id = s.category_id
+            LEFT JOIN appointments a ON a.shop_id = s.id AND a.start_time >= :start AND a.start_time < :end
+            WHERE s.approval_status = 'APPROVED'
+            GROUP BY s.id, s.name, c.name, s.avg_rating
+            ORDER BY totalBookings DESC, completedBookings DESC, s.name ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<ShopBookingBreakdownProjection> findShopBookingsInRange(@Param("start") Instant start,
+                                                                 @Param("end") Instant end,
+                                                                 @Param("limit") int limit);
+
+    interface CategoryRevenueProjection {
+        UUID getCategoryId();
+        String getCategoryName();
+        Long getShopCount();
+        Long getReceiptCount();
+        BigDecimal getTotalBilled();
+        BigDecimal getTotalCollected();
+    }
+
+    @Query(value = """
+            SELECT
+                c.id AS categoryId,
+                c.name AS categoryName,
+                COUNT(DISTINCT s.id) FILTER (WHERE s.approval_status = 'APPROVED') AS shopCount,
+                COUNT(r.id) AS receiptCount,
+                COALESCE(SUM(r.total_amount), 0) AS totalBilled,
+                COALESCE(SUM(r.amount_paid), 0) AS totalCollected
+            FROM categories c
+            LEFT JOIN shops s ON s.category_id = c.id
+            LEFT JOIN receipts r ON r.shop_id = s.id
+                AND r.payment_status <> 'PENDING_BILL'
+                AND COALESCE(r.issued_at, r.created_at) >= :start
+                AND COALESCE(r.issued_at, r.created_at) < :end
+            GROUP BY c.id, c.name
+            ORDER BY totalBilled DESC, totalCollected DESC, receiptCount DESC, c.name ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<CategoryRevenueProjection> findCategoryRevenueInRange(@Param("start") Instant start,
+                                                               @Param("end") Instant end,
+                                                               @Param("limit") int limit);
+
+    interface ShopRevenueProjection {
+        UUID getShopId();
+        String getShopName();
+        String getCategoryName();
+        Long getReceiptCount();
+        BigDecimal getTotalBilled();
+        BigDecimal getTotalCollected();
+    }
+
+    @Query(value = """
+            SELECT
+                s.id AS shopId,
+                s.name AS shopName,
+                c.name AS categoryName,
+                COUNT(r.id) AS receiptCount,
+                COALESCE(SUM(r.total_amount), 0) AS totalBilled,
+                COALESCE(SUM(r.amount_paid), 0) AS totalCollected
+            FROM shops s
+            JOIN categories c ON c.id = s.category_id
+            LEFT JOIN receipts r ON r.shop_id = s.id
+                AND r.payment_status <> 'PENDING_BILL'
+                AND COALESCE(r.issued_at, r.created_at) >= :start
+                AND COALESCE(r.issued_at, r.created_at) < :end
+            WHERE s.approval_status = 'APPROVED'
+            GROUP BY s.id, s.name, c.name
+            ORDER BY totalBilled DESC, totalCollected DESC, s.name ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<ShopRevenueProjection> findShopRevenueInRange(@Param("start") Instant start,
+                                                       @Param("end") Instant end,
+                                                       @Param("limit") int limit);
+
+    interface RatingTrendProjection {
+        UUID getShopId();
+        String getShopName();
+        String getCategoryName();
+        BigDecimal getOverallRating();
+        BigDecimal getRecentAvg();
+        BigDecimal getPriorAvg();
+        Long getRecentCount();
+        Long getPriorCount();
+        BigDecimal getDelta();
+    }
+
+    @Query(value = """
+            WITH review_windows AS (
+                SELECT
+                    s.id AS shop_id,
+                    s.name AS shop_name,
+                    c.name AS category_name,
+                    s.avg_rating AS overall_rating,
+                    AVG(rv.rating::numeric) FILTER (WHERE rv.created_at >= :recentStart) AS recent_avg,
+                    AVG(rv.rating::numeric) FILTER (WHERE rv.created_at < :recentStart) AS prior_avg,
+                    COUNT(rv.id) FILTER (WHERE rv.created_at >= :recentStart) AS recent_count,
+                    COUNT(rv.id) FILTER (WHERE rv.created_at < :recentStart) AS prior_count
+                FROM shops s
+                JOIN categories c ON c.id = s.category_id
+                JOIN reviews rv ON rv.shop_id = s.id AND rv.is_visible = TRUE
+                WHERE s.approval_status = 'APPROVED'
+                GROUP BY s.id, s.name, c.name, s.avg_rating
+            )
+            SELECT
+                shop_id AS shopId,
+                shop_name AS shopName,
+                category_name AS categoryName,
+                overall_rating AS overallRating,
+                ROUND(recent_avg, 2) AS recentAvg,
+                ROUND(prior_avg, 2) AS priorAvg,
+                recent_count AS recentCount,
+                prior_count AS priorCount,
+                ROUND(recent_avg - prior_avg, 2) AS delta
+            FROM review_windows
+            WHERE recent_count >= 1 AND prior_count >= 1 AND recent_avg < prior_avg
+            ORDER BY (recent_avg - prior_avg) ASC, recent_avg ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<RatingTrendProjection> findShopsWithDecliningRatings(@Param("recentStart") Instant recentStart,
+                                                              @Param("limit") int limit);
+
+    @Query(value = """
+            SELECT
+                s.id AS shopId,
+                s.name AS shopName,
+                c.name AS categoryName,
+                s.avg_rating AS avgRating,
+                s.review_count AS reviewCount,
+                COUNT(DISTINCT a.id) AS totalAppointments,
+                COUNT(DISTINCT cp.id) FILTER (WHERE cp.status = 'OPEN') AS openComplaints
+            FROM shops s
+            JOIN categories c ON c.id = s.category_id
+            LEFT JOIN appointments a ON a.shop_id = s.id
+            LEFT JOIN complaints cp ON cp.shop_id = s.id
+            WHERE s.approval_status = 'APPROVED'
+              AND s.review_count > 0
+            GROUP BY s.id, s.name, c.name, s.avg_rating, s.review_count
+            ORDER BY s.avg_rating ASC, openComplaints DESC, s.name ASC
+            LIMIT :limit
+            """, nativeQuery = true)
+    List<TopShopProjection> findLowestRatedApprovedShops(@Param("limit") int limit);
+
     interface NearbyShopProjection {
         UUID getId();
         String getName();

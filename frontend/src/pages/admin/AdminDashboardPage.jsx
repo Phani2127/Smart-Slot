@@ -21,6 +21,7 @@ import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import Spinner from '../../components/common/Spinner';
+import AdminAssistantChart from '../../components/admin/AdminAssistantChart';
 import { formatDate } from '../../utils/dateTime';
 import { extractErrorMessage } from '../../utils/errorUtils';
 
@@ -31,10 +32,10 @@ const DATE_RANGES = [
 ];
 
 const QUICK_PROMPTS = [
-  'What needs my attention right now?',
-  'Summarize this period’s performance',
-  'How are our cancellation and completion rates?',
-  'Which categories perform best?',
+  'Which shops received the most bookings this month?',
+  'Show shops with declining ratings.',
+  'How many bookings were cancelled this week?',
+  'Which service category generates the most revenue?',
 ];
 
 const SEVERITY_STYLES = {
@@ -239,7 +240,7 @@ export default function AdminDashboardPage() {
     try {
       const res = await adminApi.askDashboardAi(q, range);
       setAskHistory((prev) => [
-        { question: q, rangeLabel: insights?.rangeLabel || range, ...res },
+        { question: q, ...res, rangeLabel: res.detectedRangeLabel || insights?.rangeLabel || range },
         ...prev.slice(0, 4),
       ]);
     } catch (err) {
@@ -660,6 +661,12 @@ export default function AdminDashboardPage() {
                 Ask questions grounded in your live platform data
               </p>
             </div>
+            <Link
+              to="/admin/assistant"
+              className="shrink-0 text-[11px] font-semibold text-brand-violet hover:underline"
+            >
+              Full view →
+            </Link>
           </div>
 
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -703,7 +710,7 @@ export default function AdminDashboardPage() {
 
           {askError && <ErrorBanner message={askError} className="mt-3" />}
 
-          <div className="mt-4 max-h-60 flex-1 space-y-3 overflow-y-auto pr-1">
+          <div className="mt-4 max-h-96 flex-1 space-y-3 overflow-y-auto pr-1">
             {askHistory.length === 0 ? (
               <div className="flex h-full min-h-[120px] items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-400">
                 Click a starter prompt or type a question above to analyze live bookings, approvals,
@@ -735,6 +742,11 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
                   <FormattedAiAnswer text={item.answer} />
+                  {item.chart && (
+                    <div className="mt-2.5">
+                      <AdminAssistantChart chart={item.chart} compact />
+                    </div>
+                  )}
                 </div>
               ))
             )}

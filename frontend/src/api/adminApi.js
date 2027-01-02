@@ -10,6 +10,10 @@ export const adminApi = {
     apiHelper
       .post('/api/admin/dashboard/ask', { question }, { params: { range } })
       .then((r) => r.data),
+  askAssistant: (question, range = 'MONTH') =>
+    apiHelper
+      .post('/api/admin/assistant/ask', { question }, { params: { range } })
+      .then((r) => r.data),
 
   // Settings
   getSettings: () => apiHelper.get('/api/admin/settings').then((r) => r.data),

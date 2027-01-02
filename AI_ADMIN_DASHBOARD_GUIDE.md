@@ -158,3 +158,26 @@ Path: `backend/src/main/java/com/smartslot/admin/service/AdminSettingsService.ja
    - Cache `AdminAiBriefResponse` per `range` for 5–15 minutes (in-memory or Redis) so repeated dashboard refreshes don't hit Gemini on every page load.
 4. **Update Chatbot Knowledge Base:**
    - Remember that the **Help Chatbot** reads `USER_HELP_GUIDE.md` via `pgvector` RAG. If you want the public/admin help chatbot to explain the new Settings toggle and dashboard filters, update `USER_HELP_GUIDE.md` and trigger `POST /api/admin/chat/reindex`.
+
+---
+
+## 7. AI Admin Assistant (`/admin/assistant`) & AI Shop Verification
+
+### A. AI Admin Assistant (`AdminAssistantService.java`)
+Upgrades both `POST /api/admin/assistant/ask` and the inline `POST /api/admin/dashboard/ask` widget to return **structured KPI pills, interactive charts, and concise summaries** from live, `ADMIN`-authorized PostgreSQL aggregates:
+
+| Example Question | Detected Intent | Chart Type | Data Source |
+|---|---|---|---|
+| *"Which shops received the most bookings this month?"* | `TOP_SHOPS_BOOKINGS` | `BAR` | `ShopRepository.findShopBookingsInRange` |
+| *"Show shops with declining ratings."* | `DECLINING_RATINGS` | `COMPARISON` (last 30d vs prior) / watch-list `BAR` | `ShopRepository.findShopsWithDecliningRatings` |
+| *"How many bookings were cancelled this week?"* | `CANCELLED_BOOKINGS` | `BAR` (by shop) / `STACKED_BAR` | `AppointmentRepository` + `findShopBookingsInRange` |
+| *"Which service category generates the most revenue?"* | `CATEGORY_REVENUE` | `BAR` (`₹` billed & collected) | `ShopRepository.findCategoryRevenueInRange` |
+
+- **Zero Hallucinated Charts:** KPIs and chart data are computed strictly from SQL inside a read-only `TransactionTemplate`. Gemini only writes the executive narrative using `<<<ADMIN_QUESTION>>>` prompt-injection framing, and falls back to live-data summaries when Gemini is unavailable.
+- **Auto Date Range Detection:** Phrases like `today`, `this week`, `this month`, and `all time` inside the question override the selected dropdown automatically.
+- **Daily Quota:** `150` AI questions/day per admin account via `RateLimitStore` (shared across instances with Redis).
+- **Frontend:** `AdminAssistantPage.jsx` (`/admin/assistant`), `AdminAssistantChart.jsx` (`BAR`, `COMPARISON`, `STACKED_BAR` + `AssistantMetricPills`), and inline chart preview in `AdminDashboardPage.jsx`.
+
+### B. AI Shop Verification Assistant (`AdminShopVerificationService.java`)
+- Endpoint: `POST /api/admin/shops/{id}/ai-verify` (UI card `ShopVerificationAssistantCard.jsx` inside `AdminShopDetailPage.jsx`).
+- Extracts submitted shop details, checks missing required fields and business inconsistencies deterministically, summarizes the application with optional Gemini enrichment (`<<<SHOP_APPLICATION_DATA>>>` framing + rule-based fallback), and writes an `audit_logs` entry. Final approval always remains with the human admin.

@@ -13,6 +13,7 @@ import com.smartslot.admin.dto.RejectShopRequest;
 import com.smartslot.admin.dto.ShopStatusRequest;
 import com.smartslot.admin.dto.UpdateAdminSettingsRequest;
 import com.smartslot.admin.service.AdminAiInsightsService;
+import com.smartslot.admin.service.AdminAssistantService;
 import com.smartslot.admin.service.AdminService;
 import com.smartslot.admin.service.AdminSettingsService;
 import com.smartslot.admin.service.AdminShopVerificationService;
@@ -60,15 +61,18 @@ public class AdminController {
 
     private final AdminService adminService;
     private final AdminAiInsightsService aiInsightsService;
+    private final AdminAssistantService adminAssistantService;
     private final AdminSettingsService settingsService;
     private final AdminShopVerificationService verificationService;
 
     public AdminController(AdminService adminService,
                            AdminAiInsightsService aiInsightsService,
+                           AdminAssistantService adminAssistantService,
                            AdminSettingsService settingsService,
                            AdminShopVerificationService verificationService) {
         this.adminService = adminService;
         this.aiInsightsService = aiInsightsService;
+        this.adminAssistantService = adminAssistantService;
         this.settingsService = settingsService;
         this.verificationService = verificationService;
     }
@@ -107,11 +111,21 @@ public class AdminController {
     }
 
     @PostMapping("/dashboard/ask")
-    @Operation(summary = "Ask a natural-language question about live platform metrics for the selected range")
+    @Operation(summary = "Ask a natural-language question about live platform data (returns summary + chart)")
     public AdminAskResponse askDashboardAi(
+            @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "WEEK") String range,
             @Valid @RequestBody AdminAskRequest request) {
-        return aiInsightsService.askPlatformData(request.question(), range);
+        return adminAssistantService.ask(principal == null ? null : principal.getId(), request.question(), range);
+    }
+
+    @PostMapping("/assistant/ask")
+    @Operation(summary = "AI Admin Assistant: natural-language analytics with summaries, KPIs, and chart data")
+    public AdminAskResponse askAssistant(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(defaultValue = "WEEK") String range,
+            @Valid @RequestBody AdminAskRequest request) {
+        return adminAssistantService.ask(principal == null ? null : principal.getId(), request.question(), range);
     }
 
     // --- Shops ---

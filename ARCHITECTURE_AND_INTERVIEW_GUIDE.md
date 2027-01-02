@@ -243,7 +243,7 @@ cd d:\NestJs\smartslot\frontend
 npm run build
 ```
 
-## 9. Recent Architecture Additions (V9–V17)
+## 9. Recent Architecture Additions (V9–V20)
 
 | Feature | Migration | Key Design Choices |
 |---|---|---|
@@ -252,9 +252,13 @@ npm run build
 | **Multi-Service Booking** | `V12` | `appointment_services` snapshot table; dynamic slot engine sums selected durations and checks single employee eligible for all services |
 | **AI Admin Dashboard & Toggle** | `V13` | `platform_settings` DB toggle; read-only `TransactionTemplate` in `AdminAiInsightsService` releases DB connections before Gemini calls; rule-based fallback |
 | **HttpOnly Cookie Auth & Instant Revocation** | `V14` | Access JWT embeds `sid` (`refresh_tokens.id`); `JwtAuthenticationFilter` verifies session is active & unrevoked so single-device / global sign-out applies immediately + closes SSE streams |
-| **Shop QR Self Check-In** | `V15` | Permanent 32-char `shops.check_in_token`, `appointments.checked_in_at`, `CUSTOMER_CHECKED_IN` SSE notification |
-| **Passwordless Staff Portal (OTP)** | `V16` | Unique `employees.portal_token` (hidden publicly); SHA-256 hashed 6-digit OTP emailed to **both** employee (if set) and shop owner; 12h scoped `HttpOnly` cookie (`Path=/api/staff`) |
-| **Digital Receipts & Payments** | `V17` | `receipts`, `receipt_items`, `receipt_payments`; zero-dependency pure Java 21 PDF 1.4 generator (`ReceiptPdfGenerator`); staff dual completion (`complete` drafts for owner vs `complete-and-bill`); Admin & Owner billing flows; public `/receipt/:shareToken` |
+| **Shop QR Self Check-In (Post-Approval)** | `V15` | Permanent `shops.check_in_token` (withheld as `null` until `approvalStatus == APPROVED`), `appointments.checked_in_at`, `CUSTOMER_CHECKED_IN` SSE notification |
+| **Passwordless Staff Portal (OTP)** | `V16` | Unique `employees.portal_token` (hidden publicly); SHA-256 hashed 6-digit OTP with 60s resend cooldown emailed to **both** employee (if set) and shop owner; 12h scoped `HttpOnly` cookie (`Path=/api/staff`) |
+| **Digital Receipts & Payments** | `V17` | `receipts`, `receipt_items`, `receipt_payments`; zero-dependency pure Java 21 PDF 1.4 generator (`ReceiptPdfGenerator`); date-range filters (`TODAY`/`WEEK`/`MONTH`/`from`–`to`) filtering both rows & KPIs; staff dual completion (`complete` drafts vs `complete-and-bill`); public `/receipt/:shareToken` with masked PII |
+| **Persistent Per-User Chat Memory** | `V18` | `chat_memory_messages` via `PostgresChatMemoryRepository` (`MessageWindowChatMemory`, 16 msgs); `u:<userId>:<convId>` isolation; strips `<<<USER_QUESTION>>>` framing before save |
+| **Security Audit Logs & Hardening** | `V19` | `audit_logs` table; `RateLimitFilter` + `RateLimitStore` (`memory` or Redis atomic Lua counters); `OriginCsrfGuardFilter`; magic-byte `ImageUploadValidator` + `nosniff`/`sandbox` headers; secure-by-default cookies; strict CORS; `SecurityRetentionCleanupJob` |
+| **Email Verification & Forgot-Password OTP** | `V20` | `users.email_verified` (`DEFAULT TRUE` so existing accounts stay unlocked; new signups start `false`), `email_verification_otps`, and `password_reset_tokens.otp_code_hash`; `DevOtpHelper` exposes `devOtp` strictly in `dev`/`test` profiles only |
+| **AI Admin Assistant & Shop Verification** | — | `AdminAssistantService` (`/admin/assistant`, intent + range detection, live SQL revenue/booking/cancellation/declining-rating charts, `150/day` quota) & `AdminShopVerificationService` (`POST /api/admin/shops/{id}/ai-verify`) |
 | **Real-Time SSE Hardening** | — | Single shared SSE emitter per tab, 20s `: keepalive` heartbeat, `DispatcherType.ASYNC` permitted, `Cache-Control: no-cache, no-transform` |
 
 ---
